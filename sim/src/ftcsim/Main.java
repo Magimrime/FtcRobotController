@@ -80,12 +80,23 @@ public class Main {
         return m;
     }
 
+    static boolean hasOpMode(String op) {
+        try {
+            Class.forName("org.firstinspires.ftc.teamcode." + op, false, Main.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+    }
+
     static List<Map<String, String>> suite(String name, int seeds) {
         List<Map<String, String>> out = new ArrayList<>();
         boolean all = name.equals("all");
         // Auto4 (Limelight) and Auto5 (webcam) share the picks and the brain, so they get the same matches
         for (String op : new String[] {"Auto4", "Auto5"}) {
-        boolean mine = all || name.equals(op.toLowerCase(Locale.US));
+        boolean exact = name.equals(op.toLowerCase(Locale.US));
+        if (!exact && !hasOpMode(op)) continue;
+        boolean mine = all || exact;
         if (mine || name.equals("quick")) {
             for (String alliance : new String[] {"red", "blue"}) {
                 for (String start : new String[] {"near", "far"}) {
@@ -139,6 +150,7 @@ public class Main {
                     {"biobuzz-config", "config", "TeamCode/hardware-config/biobuzz.xml"},
             };
             for (String[] st : stress) {
+                if ("biobuzz-config".equals(st[0]) && !Files.exists(Paths.get(st[2]))) continue;
                 Map<String, String> m = sc("opmode", op, "noise", "none", "seed", "1", "name", op + "-stress-" + st[0]);
                 for (int i = 1; i + 1 < st.length; i += 2) m.put(st[i], st[i + 1]);
                 out.add(m);
@@ -185,7 +197,7 @@ public class Main {
             }
         }
         }  // for each OpMode
-        if (all || name.equals("auto3")) {
+        if ((all && hasOpMode("Auto3")) || name.equals("auto3")) {
             for (String alliance : new String[] {"red", "blue"}) {
                 for (String up : new String[] {"near", "far"}) {
                     for (String path : new String[] {"green", "red"}) {
@@ -208,21 +220,25 @@ public class Main {
         Files.createDirectories(runs);
         System.out.println("Running " + list.size() + " matches on " + threads + " threads -> " + dir);
         ExecutorService pool = Executors.newFixedThreadPool(threads);
-        List<Future<Runner.Result>> futures = new ArrayList<>();
-        for (Map<String, String> m : list) {
-            futures.add(pool.submit(() -> {
-                Runner.Result r = Runner.run(Scenario.of(m));
-                Runner.write(r, runs);
-                return r;
-            }));
-        }
         List<Runner.Result> results = new ArrayList<>();
-        for (Future<Runner.Result> f : futures) {
-            Runner.Result r = f.get();
-            results.add(r);
-            System.out.printf(Locale.US, "  %-48s %s%n", r.s.name, r.oneLine());
+        try {
+            List<Future<Runner.Result>> futures = new ArrayList<>();
+            for (Map<String, String> m : list) {
+                futures.add(pool.submit(() -> {
+                    Runner.Result r = Runner.run(Scenario.of(m));
+                    Runner.write(r, runs);
+                    return r;
+                }));
+            }
+            for (Future<Runner.Result> f : futures) {
+                Runner.Result r = f.get();
+                results.add(r);
+                System.out.printf(Locale.US, "  %-48s %s%n", r.s.name, r.oneLine());
+            }
+            pool.shutdown();
+        } finally {
+            pool.shutdownNow();
         }
-        pool.shutdown();
         report(results, dir, suite, common);
         Path page = Viewer.write(results, dir, "viewer.html", suite + " · " + dir.getFileName());
         if (page != null) System.out.println("Replay: " + page.toAbsolutePath() + "  (double-click to open in a browser)");

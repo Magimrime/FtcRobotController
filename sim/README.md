@@ -14,7 +14,7 @@ AUTO takes well under a second and every run with the same seed is identical.
 
 ## Run it
 
-From the repo folder in PowerShell:
+From the repo folder in PowerShell (or `./sim/run-sim.sh` on Linux/macOS with the same arguments):
 
 ```powershell
 .\sim\run-sim.ps1

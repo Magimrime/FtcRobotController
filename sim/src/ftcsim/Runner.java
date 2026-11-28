@@ -55,33 +55,74 @@ public class Runner {
         }
     }
 
-    static final Object ROBOT_LOG_LOCK = new Object();
-
     /**
-     * OpModes that write their own run log on the Control Hub (Auto5: AppUtil.ROBOT_DATA_DIR) write
-     * it to one shared folder, so those matches run one at a time and the log is taken along.
+     * Per-thread workspace for OpModes that write to AppUtil.ROBOT_DATA_DIR (Auto5). Loading AppUtil
+     * and the OpMode class once per worker thread in a child ClassLoader gives each thread its own
+     * ROBOT_DATA_DIR so Auto5 matrices run in parallel across CPU cores with zero log collisions.
      */
-    public static Result run(Scenario s) {
-        if (!s.opmode.equals("Auto5")) return runOne(s);
-        synchronized (ROBOT_LOG_LOCK) {
-            java.io.File dir = org.firstinspires.ftc.robotcore.internal.system.AppUtil.ROBOT_DATA_DIR;
-            dir.mkdirs();
-            java.io.File[] old = dir.listFiles();
-            if (old != null) for (java.io.File f : old) f.delete();
-            Result r = runOne(s);
-            java.io.File[] made = dir.listFiles();
-            if (made != null && made.length > 0) {
-                try {
-                    r.robotLog = Files.readAllLines(made[0].toPath(), StandardCharsets.UTF_8);
-                } catch (IOException e) {
-                    r.notes.add("could not read the OpMode's run log: " + e.getMessage());
+    private static final java.util.concurrent.atomic.AtomicInteger NEXT_WORKSPACE_ID = new java.util.concurrent.atomic.AtomicInteger();
+
+    private static final class ThreadWorkspace {
+        final java.io.File dir;
+        final ClassLoader loader;
+
+        ThreadWorkspace() {
+            dir = new java.io.File(org.firstinspires.ftc.robotcore.internal.system.AppUtil.FIRST_FOLDER,
+                    "t-" + NEXT_WORKSPACE_ID.incrementAndGet());
+            ClassLoader parent = Runner.class.getClassLoader();
+            loader = new ClassLoader(parent) {
+                @Override
+                protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                    boolean isolate = name.equals("org.firstinspires.ftc.robotcore.internal.system.AppUtil")
+                            || name.startsWith("org.firstinspires.ftc.teamcode.");
+                    if (!isolate) return super.loadClass(name, resolve);
+                    synchronized (getClassLoadingLock(name)) {
+                        Class<?> c = findLoadedClass(name);
+                        if (c == null) {
+                            String res = name.replace('.', '/') + ".class";
+                            try (java.io.InputStream in = parent.getResourceAsStream(res)) {
+                                if (in == null) throw new ClassNotFoundException(name);
+                                byte[] bytes = in.readAllBytes();
+                                c = defineClass(name, bytes, 0, bytes.length);
+                            } catch (IOException e) {
+                                throw new ClassNotFoundException(name, e);
+                            }
+                        }
+                        if (resolve) resolveClass(c);
+                        return c;
+                    }
                 }
+            };
+            try {
+                Class<?> appUtil = Class.forName("org.firstinspires.ftc.robotcore.internal.system.AppUtil", true, loader);
+                appUtil.getMethod("setDataDir", java.io.File.class).invoke(null, dir);
+            } catch (ReflectiveOperationException e) {
+                throw new RuntimeException("failed to initialize per-thread AppUtil data dir", e);
             }
-            return r;
         }
     }
 
-    static Result runOne(Scenario s) {
+    private static final ThreadLocal<ThreadWorkspace> WORKSPACE = ThreadLocal.withInitial(ThreadWorkspace::new);
+
+    public static Result run(Scenario s) {
+        if (!s.opmode.equals("Auto5")) return runOne(s, Runner.class.getClassLoader());
+        ThreadWorkspace ws = WORKSPACE.get();
+        ws.dir.mkdirs();
+        java.io.File[] old = ws.dir.listFiles();
+        if (old != null) for (java.io.File f : old) f.delete();
+        Result r = runOne(s, ws.loader);
+        java.io.File[] made = ws.dir.listFiles();
+        if (made != null && made.length > 0) {
+            try {
+                r.robotLog = Files.readAllLines(made[0].toPath(), StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                r.notes.add("could not read the OpMode's run log: " + e.getMessage());
+            }
+        }
+        return r;
+    }
+
+    static Result runOne(Scenario s, ClassLoader loader) {
         long wall0 = System.nanoTime();
         SimContext ctx = new SimContext(s);
         Result r = new Result();
@@ -89,7 +130,7 @@ public class Runner {
         try {
             LinearOpMode op;
             try {
-                Class<?> cls = Class.forName("org.firstinspires.ftc.teamcode." + s.opmode);
+                Class<?> cls = Class.forName("org.firstinspires.ftc.teamcode." + s.opmode, true, loader);
                 op = (LinearOpMode) cls.getDeclaredConstructor().newInstance();
             } catch (ReflectiveOperationException e) {
                 throw new IllegalArgumentException("no OpMode class " + s.opmode + " compiled into the simulator (see run-sim.ps1)", e);
@@ -195,8 +236,8 @@ public class Runner {
         r.endPose = w.endPose;
         if (w.endPose != null && w.endOdo != null) r.odoErrEnd = Math.hypot(w.endOdo[0] - w.endPose[0], w.endOdo[1] - w.endPose[1]);
         r.wallGap = w.endWallGap;
-        r.frames = ctx.camera.framesMade;
-        r.tagsFound = ctx.camera.tagsFound;
+        r.frames = ctx.camera.framesMade + (ctx.portal != null ? ctx.portal.processed : 0);
+        r.tagsFound = ctx.camera.tagsFound + (ctx.portal != null ? ctx.portal.tagsFound : 0);
         r.events = ctx.events;
         r.initScreen = ctx.initScreen;
         r.settings = s.describe();

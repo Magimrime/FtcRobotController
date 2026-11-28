@@ -35,7 +35,7 @@ public class SimVisionPortal extends VisionPortal {
     final double builtAt;
     boolean closed = false, streaming = true;
     double nextFrame = 0, busyUntil = 0, dropUntil = -1, lastStep = 0;
-    int processed = 0;
+    int processed = 0, tagsFound = 0;
 
     private static class Pending {
         double readyAt;
@@ -113,6 +113,7 @@ public class SimVisionPortal extends VisionPortal {
                 if (enabled.get(pd.to)) {
                     pd.to.deliver(pd.seen, pd.frameNanos);
                     processed++;
+                    tagsFound += pd.seen.size();
                 }
                 pending.remove(i--);
             }

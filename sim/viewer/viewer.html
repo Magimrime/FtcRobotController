@@ -100,9 +100,11 @@ button:focus-visible, select:focus-visible, input:focus-visible, .chip:focus-vis
 .matches { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .mh { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
 .mh h2 { font-size: 20px; }
-.filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .filters button { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 2px 12px; cursor: pointer; font-size: 13px; }
 .filters button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.search { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 3px 12px; font-size: 13px; min-width: 170px; }
+.top-r { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 4px 20px; }
 .grp { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .grp .gn { font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
@@ -127,7 +129,10 @@ details summary { cursor: pointer; font-weight: 600; }
 <div class="app">
   <header class="top">
     <div class="brand">BIOBUZZ AUTO replay<span id="suite"></span></div>
-    <div class="tally" id="tally"></div>
+    <div class="top-r">
+      <div class="tally" id="tally"></div>
+      <button class="ghost" id="themeBtn" title="Switch light / dark theme">Theme</button>
+    </div>
   </header>
 
   <section class="run-head" aria-live="polite">
@@ -142,13 +147,14 @@ details summary { cursor: pointer; font-weight: 600; }
       <div class="panel field-wrap"><canvas id="field" aria-label="Field seen from the audience, with the robot replaying the match"></canvas></div>
       <div class="panel transport">
         <button class="play" id="play" aria-label="Play">&#9654;</button>
+        <button class="ghost" id="restart" title="Restart from 0.0 s (R)">&#8634;</button>
         <div class="clock num"><span id="clock">0.0</span> <small>/ 30 s</small></div>
         <input type="range" id="scrub" min="0" max="30.5" step="0.05" value="0" aria-label="Match time">
         <div class="grp2">
           <button class="ghost" id="prevEv" title="Previous event">&#9664; event</button>
           <button class="ghost" id="nextEv" title="Next event">event &#9654;</button>
           <select class="ghost" id="speed" aria-label="Playback speed">
-            <option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option>
+            <option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option>
           </select>
         </div>
       </div>
@@ -169,6 +175,8 @@ details summary { cursor: pointer; font-weight: 600; }
         <div><div class="label">Battery</div><div class="v num" id="nVolt">-</div></div>
         <div><div class="label">Tags in view</div><div class="v num" id="nTags">-</div></div>
         <div><div class="label">Odometry off by</div><div class="v num" id="nErr">-</div></div>
+        <div><div class="label">True pose (X, Y, H)</div><div class="v num" id="nPose">-</div></div>
+        <div><div class="label">Midline gap</div><div class="v num" id="nMid">-</div></div>
         <div class="wide" id="nFlags"></div>
       </div>
       <div class="panel chart">
@@ -187,7 +195,10 @@ details summary { cursor: pointer; font-weight: 600; }
     <div class="mh">
       <h2>Every match</h2>
       <div class="filters" id="filters">
+        <input class="search" id="search" type="search" placeholder="Filter matches..." aria-label="Filter matches by name or failure reason">
         <button data-f="all" aria-pressed="true">All</button>
+        <button data-f="pass" aria-pressed="false">Pass only</button>
+        <button data-f="fail" aria-pressed="false">Fails only</button>
         <button data-f="op4" aria-pressed="false">Auto4 (Limelight)</button>
         <button data-f="op5" aria-pressed="false">Auto5 (webcam)</button>
         <button data-f="auto4" aria-pressed="false">Auto4 setups</button>
@@ -195,7 +206,6 @@ details summary { cursor: pointer; font-weight: 600; }
         <button data-f="stress" aria-pressed="false">One fault at a time</button>
         <button data-f="misses" aria-pressed="false">Missed balls, pickups, no tip</button>
         <button data-f="auto3" aria-pressed="false">Auto3</button>
-        <button data-f="fail" aria-pressed="false">Fails only</button>
       </div>
     </div>
     <div class="groups" id="groups"></div>
@@ -348,7 +358,7 @@ details summary { cursor: pointer; font-weight: 600; }
       g.fillStyle = col; g.beginPath(); g.arc(X(b[4]), Y(b[5]), Math.max(2, 0.9 * sc), 0, 7); g.fill();
     });
 
-    // camera view
+    // camera view + sightlines to CELLs inside FOV when tags are seen
     var fl = S.flags[i], tags = S.tags[i];
     var hr = pNow.h * Math.PI / 180, fx = Math.cos(hr), fy = Math.sin(hr);
     var camX = pNow.x - r.cam[0] * fx, camY = pNow.y - r.cam[0] * fy, a0 = pNow.h + 180, half = r.cam[1] / 2;
@@ -358,6 +368,22 @@ details summary { cursor: pointer; font-weight: 600; }
       g.lineTo(X(camX + 84 * Math.cos(a)), Y(camY + 84 * Math.sin(a)));
     }
     g.closePath(); g.globalAlpha = tags > 0 ? 0.22 : 0.07; g.fillStyle = C.cam; g.fill(); g.globalAlpha = 1;
+    if (tags > 0) {
+      g.save(); g.strokeStyle = C.cam; g.lineWidth = 1.4; g.setLineDash([4, 3]); g.globalAlpha = 0.75;
+      CELLS.forEach(function (cp) {
+        var ang = Math.atan2(cp[1] - camY, cp[0] - camX) * 180 / Math.PI;
+        var diff = Math.abs(((ang - a0 + 540) % 360) - 180);
+        if (diff <= half + 4) line(g, X(camX), Y(camY), X(cp[0]), Y(cp[1]));
+      });
+      g.restore();
+    }
+
+    // highlight midline when robot gets within 2 in. of G402
+    var mg = midGap(pNow, r, blue);
+    if (mg < 2.0) {
+      g.save(); g.strokeStyle = mg < 0 ? C.fail : C.late; g.lineWidth = mg < 0 ? 3.5 : 2.5; g.globalAlpha = 0.75;
+      line(g, X(72), Y(0), X(72), Y(144)); g.restore();
+    }
 
     // odometry ghost, then the real robot
     if (oNow) robot(g, oNow, r, X, Y, sc, C.odo, true);
@@ -399,6 +425,12 @@ details summary { cursor: pointer; font-weight: 600; }
     g.fillStyle = color; g.beginPath(); g.arc(X(bx), Y(by), Math.max(3, 1.6 * sc), 0, 7); g.fill();
   }
 
+  function midGap(p, r, blue) {
+    var h = p.h * Math.PI / 180, c = Math.abs(Math.cos(h)), s = Math.abs(Math.sin(h));
+    var halfSpanX = r.robot[0] * c + r.robot[1] * s;
+    return blue ? (p.x - halfSpanX - 72) : (72 - (p.x + halfSpanX));
+  }
+
   // ---------------------------------------------------------------- readouts
   function readouts() {
     var r = runs[cur], S = r.s, i = idx(S, t), p = pose(S, t, false), o = pose(S, t, true);
@@ -414,6 +446,11 @@ details summary { cursor: pointer; font-weight: 600; }
     $("nVolt").textContent = S.v[i].toFixed(1) + " V";
     $("nTags").textContent = S.tags[i];
     $("nErr").textContent = o ? Math.hypot(o.x - p.x, o.y - p.y).toFixed(1) + " in." : "-";
+    var hWrap = ((p.h % 360) + 360) % 360;
+    $("nPose").textContent = p.x.toFixed(1) + ", " + p.y.toFixed(1) + ", " + Math.round(hWrap) + "\u00b0";
+    var mg = midGap(p, r, blue), mEl = $("nMid");
+    mEl.textContent = mg.toFixed(1) + " in.";
+    mEl.style.color = mg < 0 ? C.fail : mg < 2 ? C.late : "";
     var fl = S.flags[i], f = [];
     if (fl & 1) f.push("over the midline (G402)");
     if (fl & 2) f.push("touching a HIVE leg");
@@ -468,7 +505,9 @@ details summary { cursor: pointer; font-weight: 600; }
       var tx = e[1], kind = /^!!|DOWN|CRASH|KILLED/.test(tx) ? "bad" : /TIPPED/.test(tx) ? "good" : /^STEP|^DOING/.test(tx) ? "step" : /^screen:/.test(tx) ? "screen" : "";
       return '<li tabindex="0" data-i="' + j + '" data-kind="' + kind + '"><span class="tm">' + e[0].toFixed(1) + '</span><span class="tx">' + esc(tx.replace(/^screen: /, "screen: ")) + "</span></li>";
     }).join("");
+    var camRow = typeof r.frames === "number" ? "<tr><td>camera pictures / tag sightings</td><td>" + r.frames + " / " + (r.tagsFound || 0) + "</td></tr>" : "";
     $("setup").innerHTML = r.setup.map(function (p) { return "<tr><td>" + esc(p[0]) + "</td><td>" + esc(p[1]) + "</td></tr>"; }).join("") +
+      camRow +
       "<tr><td>closest to the midline</td><td>" + r.midClear.toFixed(1) + " in.</td></tr><tr><td>closest to a HIVE leg</td><td>" + r.legClear.toFixed(1) + " in.</td></tr>" +
       "<tr><td>worst odometry error while driving</td><td>" + r.odoErrMax.toFixed(1) + " in.</td></tr>";
     $("volleys").innerHTML = r.volleys.length ? r.volleys.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") : "<li>none</li>";
@@ -482,22 +521,35 @@ details summary { cursor: pointer; font-weight: 600; }
     draw(); readouts();
   }
 
+  function matchFilter(r, f) {
+    return f === "all" || (f === "pass" && r.pass) || (f === "fail" && !r.pass) || (f === "auto3" && r.opmode === "Auto3") ||
+      (f === "stress" && isStress(r) && !isMisses(r)) || (f === "misses" && isMisses(r)) ||
+      (f === "auto4" && r.opmode === "Auto4" && !isStress(r)) || (f === "auto5" && r.opmode === "Auto5" && !isStress(r)) ||
+      (f === "op4" && r.opmode === "Auto4") || (f === "op5" && r.opmode === "Auto5");
+  }
+
   function buildMatches() {
     var pass = runs.filter(function (r) { return r.pass; }).length;
     $("tally").innerHTML = "<span><b class='num'>" + runs.length + "</b> matches</span><span class='p'><b class='num'>" + pass +
       "</b> pass</span><span class='f'><b class='num'>" + (runs.length - pass) + "</b> fail</span>";
     $("suite").textContent = D.title || "";
+    $("filters").querySelectorAll("button").forEach(function (b) {
+      var f = b.dataset.f;
+      if (f === "all") return;
+      var cnt = runs.filter(function (r) { return matchFilter(r, f); }).length;
+      b.hidden = cnt === 0 || (cnt === runs.length && f !== "pass" && f !== "fail");
+    });
     renderGroups();
   }
 
   function renderGroups() {
-    var order = [], groups = {};
+    var order = [], groups = {}, q = ($("search").value || "").trim().toLowerCase();
     runs.forEach(function (r, k) {
-      var keep = filter === "all" || (filter === "fail" && !r.pass) || (filter === "auto3" && r.opmode === "Auto3") ||
-        (filter === "stress" && isStress(r) && !isMisses(r)) || (filter === "misses" && isMisses(r)) ||
-        (filter === "auto4" && r.opmode === "Auto4" && !isStress(r)) || (filter === "auto5" && r.opmode === "Auto5" && !isStress(r)) ||
-        (filter === "op4" && r.opmode === "Auto4") || (filter === "op5" && r.opmode === "Auto5");
-      if (!keep) return;
+      if (!matchFilter(r, filter)) return;
+      if (q) {
+        var hay = (r.name + " " + title(r) + " " + r.fail.join(" ") + " " + r.notes.join(" ")).toLowerCase();
+        if (hay.indexOf(q) < 0) return;
+      }
       if (!groups[r.group]) { groups[r.group] = []; order.push(r.group); }
       groups[r.group].push(k);
     });
@@ -531,6 +583,7 @@ details summary { cursor: pointer; font-weight: 600; }
 
   function wire() {
     $("play").addEventListener("click", function () { if (playing) stop(); else play(); });
+    $("restart").addEventListener("click", function () { stop(); seek(0); });
     $("scrub").addEventListener("input", function () { stop(); seek(parseFloat(this.value)); });
     $("prevEv").addEventListener("click", function () {
       var ev = runs[cur].events.filter(function (e) { return e[0] >= 0 && e[0] < t - 0.05; });
@@ -552,9 +605,16 @@ details summary { cursor: pointer; font-weight: 600; }
       this.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
       renderGroups();
     });
+    $("search").addEventListener("input", renderGroups);
+    $("themeBtn").addEventListener("click", function () {
+      var root = document.documentElement;
+      var dark = root.getAttribute("data-theme") === "dark" || (!root.getAttribute("data-theme") && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      root.setAttribute("data-theme", dark ? "light" : "dark");
+    });
     document.addEventListener("keydown", function (e) {
       if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.id !== "scrub") return;
       if (e.key === " " && !e.target.closest(".chip")) { e.preventDefault(); if (playing) stop(); else play(); }
+      if ((e.key === "r" || e.key === "R" || e.key === "Home") && !e.metaKey && !e.ctrlKey) { stop(); seek(0); }
       if (e.key === "ArrowLeft" && document.activeElement.id !== "scrub") { stop(); seek(t - 1); }
       if (e.key === "ArrowRight" && document.activeElement.id !== "scrub") { stop(); seek(t + 1); }
     });
@@ -587,7 +647,7 @@ details summary { cursor: pointer; font-weight: 600; }
       .then(function (d) { D = d; start(); })
       .catch(function () {
         $("runTitle").textContent = "No match data found.";
-        $("why").textContent = "Run .\\sim\\run-sim.ps1 to make this page with its matches inside it.";
+        $("why").textContent = "Run .\\sim\\run-sim.ps1 (or ./sim/run-sim.sh) to make this page with its matches inside it.";
       });
   }
   boot();

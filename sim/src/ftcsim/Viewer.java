@@ -101,8 +101,11 @@ public class Viewer {
         }
         b.append("],");
         // field pieces, field inches as the audience sees it
+        b.append("\"frames\":").append(r.frames).append(',');
+        b.append("\"tagsFound\":").append(r.tagsFound).append(',');
         b.append("\"robot\":[").append(f1(s.halfLen)).append(',').append(f1(s.halfWid)).append("],");
-        b.append("\"cam\":[").append(f1(s.camBack)).append(',').append(f1(s.camHfov)).append("],");
+        double hfov = s.opmode.equals("Auto5") ? s.webHfov : s.camHfov;
+        b.append("\"cam\":[").append(f1(s.camBack)).append(',').append(f1(hfov)).append("],");
         b.append("\"cellOpen\":[").append(f1(s.cellOpenHalfX)).append(',').append(f1(s.cellOpenHalfY)).append("],");
         b.append("\"legHalf\":").append(s.hiveLegs ? f1(s.legHalf) : "0").append(',');
         double[] a = Field.toField(blue, s.lzX0, s.lzY0, 0), c = Field.toField(blue, s.lzX1, s.lzY1, 0);

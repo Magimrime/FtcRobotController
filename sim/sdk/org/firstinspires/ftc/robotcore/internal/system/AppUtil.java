@@ -9,12 +9,19 @@ import java.io.File;
  * next to that match's results.
  */
 public class AppUtil {
-    public static final File FIRST_FOLDER = new File(System.getProperty("ftcsim.robotData", "sim/out/robot-data"));
-    public static final File ROBOT_DATA_DIR = FIRST_FOLDER;
-    public static final File ROBOT_SETTINGS = FIRST_FOLDER;
-    public static final File MATCH_LOG_FOLDER = FIRST_FOLDER;
+    public static File FIRST_FOLDER = new File(System.getProperty("ftcsim.robotData", "sim/out/robot-data"));
+    public static File ROBOT_DATA_DIR = FIRST_FOLDER;
+    public static File ROBOT_SETTINGS = FIRST_FOLDER;
+    public static File MATCH_LOG_FOLDER = FIRST_FOLDER;
 
     private static final AppUtil INSTANCE = new AppUtil();
+
+    public static void setDataDir(File dir) {
+        FIRST_FOLDER = dir;
+        ROBOT_DATA_DIR = dir;
+        ROBOT_SETTINGS = dir;
+        MATCH_LOG_FOLDER = dir;
+    }
 
     public static AppUtil getInstance() {
         return INSTANCE;

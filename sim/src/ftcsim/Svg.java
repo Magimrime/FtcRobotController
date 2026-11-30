@@ -43,11 +43,12 @@ public class Svg {
         // HIVE frame and legs
         b.append(rect(72 - Field.FRAME_HALF_X, 72 - Field.FRAME_HALF_Y, 72 + Field.FRAME_HALF_X, 72 + Field.FRAME_HALF_Y, "none", 0, "#333\" stroke-dasharray=\"5,4"));
         for (double[] leg : s.hiveLegs ? Field.legs() : new double[0][]) {
+            leg = new double[] {leg[0] + s.hiveOffX, leg[1] + s.hiveOffY};
             b.append(rect(leg[0] - s.legHalf, leg[1] - s.legHalf, leg[0] + s.legHalf, leg[1] + s.legHalf, "#333", 1, "none"));
         }
         // CELLs
         for (int c = 0; c < 4; c++) {
-            double[] xy = Field.CELL_XY[c];
+            double[] xy = {Field.CELL_XY[c][0] + s.hiveOffX, Field.CELL_XY[c][1] + s.hiveOffY};
             boolean red = c <= 1;
             b.append(rect(xy[0] - s.cellOpenHalfX, xy[1] - s.cellOpenHalfY, xy[0] + s.cellOpenHalfX, xy[1] + s.cellOpenHalfY,
                     red ? "#c62828" : "#1565c0", 0.25, red ? "#c62828" : "#1565c0"));

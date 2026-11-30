@@ -127,6 +127,30 @@ midline and to a leg are reported for every run.
 
 The random values come from `seed`; `name=value` overrides always win.
 
+**`noise=brutal`** (added 2026-11-24, worse than harsh in every number): strafe 0.70-0.85, grip 140 / 100, start error
+2.5 in. / 4 deg, camera 1.2 px with 8 % misreads, a dropout every 7 s, 30 % of the tags hidden, battery 11.6-12.1 V; PLUS
+what none of the others have: motor strength that changes during the match (`gainWalk=0.03` each wheel wanders,
+`gainWobble=0.06` swings at 0.4-1.5 Hz, one random wheel drops to 60-90 % at a random second between 4 and 22), random
+knocks (`knockRate=0.12` a second, up to 3.5 in. / 8 deg) and 2 other robots wandering about (`robots=2`, discs 11 in. in
+radius, 14 in. tall, 22 in/s, bouncing off the walls; the robot cannot push them, they block the camera's view of a tag
+that is lower than they are, and a touch is counted as `obj_hits`).
+Each ingredient is a setting of its own: `gainWalk gainWobble gainWobbleHz gainStepWheel gainStepAt gainStepTo gainStepRamp`
+`knockRate knockIn knockDeg` `robots robotRadius robotHeight robotSpeed` `blockers="x,y,radius;x,y,radius"` (fixed objects,
+"our side" inches). Suites: `brutal`, `interference` (one kind at a time on a perfect robot), `positions`.
+**More trouble (2026-11-24, second round):** `defenders=1 defenderFrom=6 defenderSpeed defenderRadius` (a robot drives up and parks
+against ours), `movers="x0,y0,x1,y1,t0,t1,radius;..."` (robots on a timetable, "our side"), `hiveOffX hiveOffY` (the real HIVE
+frame, CELLs and tags are this many FIELD inches from where the code assumes), `slick="x0,y0,x1,y1,grip;..."` (slippery floor,
+grip 0.4 = slippery), `brownoutAt brownoutDrop brownoutLen` (battery volts lost for a moment), `imuSpikeAt imuSpikeDeg` (the IMU
+reading jumps and stays), `camStepAt camPitchStep camYawStep` (the camera is knocked), `lightDipAt lightDipLen lightDipP` (the
+camera finds only this share of the tags for a while), `gainSkew` (left wheels stronger than right by this fraction per 10 s),
+`gainStep2Wheel gainStep2At gainStep2To` (a second weakening wheel; `gainStepTo=0` kills a wheel), `robotsAnywhere=1` (the
+wandering robots may leave our half; by default they stay on it, as in AUTO). `noise=chaos` draws a random mix of all of it from
+the seed. Suites: `interference2` (34 single cases x both alliances x both starts), `chaos` (`seeds=150` = 150 different matches).
+`python sim/analyze.py <results folder> case` / `ingredient` groups by case / by kind of trouble.
+`python sim/analyze.py <results folder> [columns]` counts passes, leg touches and the closest approach to a leg per group.
+`$env:SIM_TEAMCODE = '<copy of the teamcode folder>'` compiles Auto3/4/5 from a copy, to try a changed constant without
+touching the real files.
+
 ## Settings (most used)
 
 `opmode` Auto4/Auto3 · `alliance` red/blue · `start` near/far · `up` near/far (the CELL really up

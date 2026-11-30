@@ -57,7 +57,8 @@ public class SimIMU implements IMU {
         lastSampleTime = t;
         walk += rng.nextGaussian() * s.imuWalk * Math.sqrt(dt);
         double turned = world.trueHeadingDeg() - headingAtReset;
-        yaw = Field.wrapDeg(turned * (1 + s.imuScale) + s.imuBias * (t - resetTime) + walk + rng.nextGaussian() * s.imuNoise);
+        yaw = Field.wrapDeg(turned * (1 + s.imuScale) + s.imuBias * (t - resetTime) + walk + rng.nextGaussian() * s.imuNoise
+                + (s.imuSpikeAt >= 0 && c.isStarted() && c.matchTime() >= s.imuSpikeAt ? s.imuSpikeDeg : 0));
         pitch = rng.nextGaussian() * Math.max(s.imuNoise, 0.01) * 2;
         roll = rng.nextGaussian() * Math.max(s.imuNoise, 0.01) * 2;
     }

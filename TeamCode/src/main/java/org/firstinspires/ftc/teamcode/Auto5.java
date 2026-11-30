@@ -145,8 +145,14 @@ public class Auto5 extends LinearOpMode {
     static final double[][] TO_GARDEN_FROM_MIDDLE = {{30, 29.5}, {12, 18.5}, {4, -6.5}};  // after crossing back
     // The last line runs into the corner of our alliance wall and the near wall: pressed there, the robot
     // knows its X AND its Y again (ROBOT_SIDE from the alliance wall, ROBOT_HALF from the near wall).
-    // Home along the near wall (Auto3's HOME): 3 in. off the wall, along it, into it at the near-wall spot.
-    static final double[][] HOME = {{10, 11.5}, {60, 11.5, 0.3}, {60, 2.5}};  // 0.3: slow into the corner, don't overshoot toward the midline
+    // BACK FROM THE GARDEN: the X (inches from our alliance wall) it drives back to along the near wall
+    // before it goes into the wall to shoot. Was 60 = the start spot, 51.5 in. from the GARDEN corner.
+    // Jin, 2026-11-24: after intaking it went back toward the middle too far. 52 = 8 in. (about 15%)
+    // less. It then shoots the near CELL at a slant: the aim turns about 8 deg (aimAt counts AIM_MAX
+    // from that slant, so a strafe that ends a few inches short still gets its aim turn).
+    static final double GARDEN_RETURN_X = 52;
+    // Home along the near wall (Auto3's HOME): 3 in. off the wall, along it, into it. Only drawn on the INIT map.
+    static final double[][] HOME = {{10, 11.5}, {GARDEN_RETURN_X, 11.5, 0.3}, {GARDEN_RETURN_X, 2.5}};  // 0.3: slow into the corner, don't overshoot toward the midline
     // Near-wall spot to the far side, under the HIVE (Auto3's GREEN path). It stops 14.5 in. from the far
     // wall, turns around, then drives into the far wall (FAR_PUSH). It turns at TURN_X, not 62: while
     // turning, a corner of the robot sticks out up to 12 in. from its middle (8.5 x 1.41), and at 62
@@ -248,6 +254,7 @@ public class Auto5 extends LinearOpMode {
     static final double SLOW_ZONE = 24, MIN_POWER = 0.2;
     static final double SETTLE_TIME = 0.75;
     static final double WALL_SETTLE = 0.2;  // seconds on a wall before odometry is told where the wall is
+    static final double START_PRESS_TIME = 0.6, START_PRESS_POWER = 0.3;  // at START: front into the wall this long, to sit square on it
     static final double TURN_CLOSE = 5, TURN_SETTLE = 1.0;
     static final double INCH_PER_TICK = Math.PI * 96 / 25.4 / 537.7;  // 96 mm wheels, 537.7 ticks/turn
     static final double TURN_RADIUS = (350 + 300) / 2.0 / 25.4;
@@ -266,7 +273,11 @@ public class Auto5 extends LinearOpMode {
     static final double[] HIVE_BOX = {47.27, 52.53, 96.73, 91.47};
     static final double[][] LEGS = {};  // single legs to keep clear of (none now: HIVE_BOX covers them)
     static final double LEG_RADIUS = 1.0;   // inches
-    static final double CLEARANCE = 5.0;    // inches kept between the robot's side and a leg (simulator: 3 left the path round the HIVE 2.5 in. from a leg; harsh odometry is ~3.5 in. off)
+    // inches kept between the robot's side and a leg. Jin, 2026-11-24: "avoid the leg at all costs, so the bot
+    // can move closer to the wall". The path round the HIVE now runs about 22 in. from our alliance wall (it was
+    // 34). Simulator, brutal noise (odometry up to 10 in. off): 5 in. touched a leg in 18 of 64 matches, 12 in. and
+    // more in none; 16 in. keeps 2.6-3.8 in. spare even then, and costs about 1 point on average (a longer way).
+    static final double CLEARANCE = 16.0;
     // Where the camera really sees our CELLs moves the legs with them (up to HIVE_SHIFT_MAX in. along
     // the field). Run 3: the camera saw our CELL about 6 in. further from the near wall than assumed,
     // and the robot hit the far leg turning off too early. The legs then block the whole stretch from
@@ -335,6 +346,7 @@ public class Auto5 extends LinearOpMode {
     int spot;           // where the robot is now: NEAR, FAR or SIDE
     int held;           // POLLEN in the robot (it can't sense them: 4 at START, 0 after a volley, 4 after the GARDEN)
     boolean gardenUsed;
+    double wallX;       // the X it was last sent to on a wall (pressWall): a realign never slides it past this toward the midline
     int upBelief;       // which CELL it thinks is up now
     String upFrom = ""; // why it thinks so, for the screen
     boolean crossedSinceShot;
@@ -449,7 +461,9 @@ public class Auto5 extends LinearOpMode {
         startOdometry(spotPose(startSpot));
         flywheel.setVelocity(RPM * 28 / 60.0);  // stays on the whole time
         findTags(false);  // the tag finder only runs during a look: odometry gets the Control Hub while driving
+        squareOnStartWall();
         spot = startSpot;
+        wallX = spotPose(startSpot)[0];
         held = 4;
         gardenUsed = false;
         crossedSinceShot = false;
@@ -650,14 +664,41 @@ public class Auto5 extends LinearOpMode {
      * that wall, then straight into it. Pressed on it, the robot's Y is sure again.
      */
     void pressWall(int which) {
-        double[] stage = which == FAR ? FAR_PUSH[0] : NEAR_PUSH[0];
+        pressWall(which, (which == FAR ? FAR_PUSH : NEAR_PUSH)[0][0]);
+    }
+
+    /** As pressWall(which), but lined up at X x instead of straight behind the CELL (back from the GARDEN). */
+    void pressWall(int which, double x) {
+        double stageY = (which == FAR ? FAR_PUSH : NEAR_PUSH)[0][1];
         double into = (which == FAR ? FAR_PUSH : NEAR_PUSH)[1][1];
-        goTo(stage[0], stage[1]);
+        wallX = x;
+        goTo(x, stageY);
         planX = posX;
         planY = posY;
         drivePath(new double[][] {{posX, into}}, true);  // straight in from where it really is
         settleOnWall();
         posY = planY = which == FAR ? 144 - ROBOT_HALF : ROBOT_HALF;
+    }
+
+    /**
+     * The robot starts with its front on the near or far wall. Pressing into it for a moment sits it
+     * square on the wall, so the heading is exactly the spot's, however crooked the drive team put it
+     * down. Simulator (Jin, 2026-11-24): a start 5 to 15 degrees crooked sent the robot into a HIVE leg
+     * or over the midline in most matches; the IMU was zeroed on the crooked robot.
+     */
+    void squareOnStartWall() {
+        if (startSpot == SIDE) {
+            return;  // not on a wall in front
+        }
+        ElapsedTime timer = new ElapsedTime();
+        while (opModeIsActive() && timer.seconds() < START_PRESS_TIME) {
+            updateOdometry();
+            setWheels(START_PRESS_POWER, 0, 0);
+            show("pressing the start wall flat");
+        }
+        setWheels(0, 0, 0);
+        settleOnWall();
+        startOdometry(spotPose(startSpot));  // square on the wall: the spot's heading and Y are right; zero the IMU here
     }
 
     /** Backs straight off the wall its front is on (or just backs up), before a planned move. */
@@ -1009,7 +1050,8 @@ public class Auto5 extends LinearOpMode {
         posX = planX = ROBOT_SIDE;  // right side pressed on our alliance wall
         note("GARDEN corner: odometry reset to the corner");
         leaveWall(LEAVE_WALL);
-        pressWall(NEAR);  // planned back to the start spot, then into the wall
+        pressWall(NEAR, GARDEN_RETURN_X);  // planned back along the near wall (short of the start spot), then into the wall
+        refPose[NEAR] = null;  // its old reference look was from the start spot: don't drive back there, look from here
         spot = NEAR;
         held = 4;
         gardenUsed = true;
@@ -1070,11 +1112,13 @@ public class Auto5 extends LinearOpMode {
             }
         }
         // Realign: odometry (just fixed by the camera) says the robot is not straight in front of the
-        // CELL. Slide along the wall till it is: a straight shot, and well away from the midline.
-        double cellX = (behind == UP_NEAR ? NEAR_CELL_XY : FAR_CELL_XY)[0];
+        // CELL. Slide along the wall till it is: a straight shot, and well away from the midline. Never
+        // further toward the midline than the X it was sent to on this wall (wallX: GARDEN_RETURN_X
+        // back from the GARDEN, where it shoots at a slant on purpose).
+        double cellX = Math.min((behind == UP_NEAR ? NEAR_CELL_XY : FAR_CELL_XY)[0], wallX);
         double sideOff = posX - cellX;
         if (Math.abs(sideOff) > REALIGN_MIN && Math.abs(sideOff) < FIX_MAX) {
-            note(String.format("  realign: %.1f in. %s of the CELL, sliding along the wall", Math.abs(sideOff),
+            note(String.format("  realign: %.1f in. %s of the shooting spot, sliding along the wall", Math.abs(sideOff),
                     sideOff > 0 ? "toward the midline" : "toward our wall"));
             planX = posX;  // from where it really is
             planY = posY;
@@ -2023,6 +2067,10 @@ public class Auto5 extends LinearOpMode {
     void aimAt(int which) {
         double[] cellXY = which == UP_NEAR ? NEAR_CELL_XY : FAR_CELL_XY;
         double odoOff = wrapDegrees(Math.toDegrees(Math.atan2(cellXY[1] - posY, cellXY[0] - posX)) + 180 - heading) + AIM_TRIM;
+        // Sent to a spot short of the CELL (wallX, back from the GARDEN), the CELL is MEANT to be at a slant:
+        // "too far off to be right" (AIM_MAX) counts from that slant. 0 at the normal spots, straight behind.
+        double slant = wrapDegrees(Math.toDegrees(Math.atan2(cellXY[1] - posY, cellXY[0] - Math.min(wallX, cellXY[0])))
+                + 180 - spotPose(spot)[2]);
         CellLook c = cellLook(which == UP_NEAR ? nearCellIndex() : farCellIndex());
         double camOff = c.tags > 0 ? Math.toDegrees(Math.atan2(c.right, c.behind)) + AIM_TRIM : 999;  // + = turn LEFT
         double off;
@@ -2038,7 +2086,7 @@ public class Auto5 extends LinearOpMode {
         }
         if (Math.abs(off) <= AIM_CLOSE) {
             note(String.format("  aim: %.1f deg off, fine. From %s", Math.abs(off), from));
-        } else if (!CAMERA_TURNS || Math.abs(off) > AIM_MAX) {
+        } else if (!CAMERA_TURNS || Math.abs(off - slant) > AIM_MAX) {
             note(String.format("  aim: %.1f deg off, no turn (%s). From %s", Math.abs(off),
                     !CAMERA_TURNS ? "CAMERA_TURNS off" : "too far off to be right", from));
         } else {

@@ -60,7 +60,31 @@ public class Scenario implements Cloneable {
     public double turnEff = 1.0;            // turning: real / wheel-counted
     public double[] wheelGain = {1, 1, 1, 1};   // FL FR BL BR motor strength
     public double[] diamErr = {0, 0, 0, 0};     // wheel diameter error, fraction (0.01 = 1 % bigger)
-    public boolean brEncoderBackward = true;    // BR power wires swapped (memory 2026-10-05): its encoder counts backward
+    // motor strength that changes DURING the match (wheelGain above is the fixed part)
+    public double gainWalk = 0;             // each wheel's strength wanders: fraction per sqrt(second)
+    public double gainWobble = 0, gainWobbleHz = 0.7;  // each wheel's strength swings +-fraction at this rate (own phase per wheel)
+    public int gainStepWheel = -1;          // 0-3: this wheel gets weaker (or stronger) at gainStepAt (-1 none)
+    public double gainStepAt = -1, gainStepTo = 0.8, gainStepRamp = 0.5;  // match second, strength multiplier, seconds to get there
+    // knocks and objects in the way
+    public double knockRate = 0, knockIn = 3, knockDeg = 6;  // random shoves per second, up to this many inches / degrees
+    public String blockers = "";            // fixed objects, "our side": "x,y,radius;x,y,radius" (inches)
+    public int robots = 0;                  // other robots / debris wandering the field in straight lines, bouncing off the walls
+    public boolean robotsAnywhere = false;  // false: the wanderers stay on OUR half (G402: every robot stays on its own half in AUTO); true: the whole field
+    public double robotRadius = 11, robotHeight = 14, robotSpeed = 22;  // a robot is a disc this big and tall; in/s
+    public int gainStep2Wheel = -1;         // a second wheel changes strength too
+    public double gainStep2At = -1, gainStep2To = 0.8;
+    public double gainSkew = 0;             // left wheels stronger than right (negative: weaker) by this fraction per 10 s
+    // more things that go wrong (Jin, 2026-11-24 "more possibilities and interferences")
+    public String movers = "";              // robots with a timetable: "x0,y0,x1,y1,t0,t1,radius;..." (our side; stand at x0,y0 until t0, drive to x1,y1 by t1, stay)
+    public int defenders = 0;               // robots that drive up to ours and park touching it, so it is boxed in
+    public double defenderSpeed = 30, defenderFrom = 6, defenderRadius = 11;
+    public double hiveOffX = 0, hiveOffY = 0;  // FIELD inches: the real HIVE (legs, CELLs, tags) is this far from where the code assumes
+    public String slick = "";               // slippery floor: "x0,y0,x1,y1,grip;..." (our side); grip 0.3 = very slippery
+    public double brownoutAt = -1, brownoutDrop = 2.5, brownoutLen = 0.4;  // battery volts lost for a moment (a short, a bad connector)
+    public double imuSpikeAt = -1, imuSpikeDeg = 15;  // the IMU reading jumps by this and stays (the board was knocked)
+    public double camStepAt = -1, camPitchStep = -5, camYawStep = 0;  // the camera is knocked: its mount changes
+    public double lightDipAt = -1, lightDipLen = 3, lightDipP = 0.3;  // lights flicker / glare: the camera finds this share of the tags
+    public boolean brEncoderBackward = true;  // BR power wires swapped (memory 2026-10-05): its encoder counts backward
     public int deadEncoder = -1;                 // 0-3: that wheel's encoder never counts
     public double wallSquare = 0.05;        // rad of squaring per inch pushed into a wall at an angle
 
@@ -263,9 +287,142 @@ public class Scenario implements Cloneable {
                 camDropLen = 1.0;
                 camOcclude = 0.2;
                 break;
+            case "brutal":
+                // worse than harsh in every number, PLUS motors that change strength during the match,
+                // random knocks and other robots wandering into the way (Jin, 2026-11-24)
+                strafeEff = u(r, 0.70, 0.85);
+                turnEff = u(r, 0.80, 1.0);
+                for (int i = 0; i < 4; i++) {
+                    wheelGain[i] = u(r, 0.90, 1.10);
+                    diamErr[i] = u(r, -0.03, 0.03);
+                }
+                aMaxF = 140;
+                aMaxS = 100;
+                alphaMax = 11;
+                kSlip = 0.5;
+                imuBias = u(r, -0.15, 0.15);
+                imuScale = u(r, -0.015, 0.015);
+                imuNoise = 0.1;
+                imuWalk = 0.06;
+                batteryV0 = u(r, 11.6, 12.1);
+                batteryR = 0.12;
+                batteryDrain = 0.02;
+                siphonSecPerTurn = u(r, 1.1, 2.0);
+                shotSigmaLat = 2.5;
+                shotSigmaRange = 3.5;
+                shotMiss = 0.2;
+                launcherYawErr = u(r, -3, 3);
+                startErrX = r.nextGaussian() * 2.5;
+                startErrY = Math.abs(r.nextGaussian()) * 0.8;
+                startErrH = r.nextGaussian() * 4;
+                camBack = 8 + u(r, -1.5, 1.5);
+                camHeight = 8 + u(r, -1.5, 1.5);
+                camPitch = 15 + u(r, -4, 4);
+                camYaw = u(r, -3, 3);
+                camSigmaPx = 1.2;
+                camScaleErr = r.nextGaussian() * 0.05;
+                camMisread = 0.08;
+                camDropRate = 0.15;
+                camDropLen = 1.5;
+                camOcclude = 0.3;
+                gainWalk = 0.03;
+                gainWobble = 0.06;
+                gainWobbleHz = u(r, 0.4, 1.5);
+                gainStepWheel = r.nextInt(4);
+                gainStepAt = u(r, 4, 22);
+                gainStepTo = u(r, 0.6, 0.9);
+                knockRate = 0.12;
+                knockIn = 3.5;
+                knockDeg = 8;
+                robots = 2;
+                loopJitter = 0.02;
+                break;
+            case "chaos": {
+                // a different random mix every seed: a base level (typical / harsh / brutal), then each kind of
+                // trouble on or off with its own random size
+                Random q = new Random(seed * 104729L + 101);
+                noise = new String[] {"typical", "harsh", "brutal"}[q.nextInt(3)];
+                applyNoise();
+                noise = "chaos";
+                robots = q.nextInt(3);
+                defenders = q.nextInt(4) == 0 ? 1 : 0;
+                knockRate = q.nextBoolean() ? u(q, 0.03, 0.2) : 0;
+                gainWalk = q.nextBoolean() ? u(q, 0.01, 0.05) : 0;
+                gainWobble = q.nextBoolean() ? u(q, 0.02, 0.1) : 0;
+                gainWobbleHz = u(q, 0.4, 1.5);
+                gainStepWheel = q.nextInt(3) == 0 ? -1 : q.nextInt(4);
+                gainStepAt = u(q, 3, 24);
+                gainStepTo = u(q, 0.4, 0.9);
+                if (q.nextInt(4) == 0) {
+                    gainStep2Wheel = q.nextInt(4);
+                    gainStep2At = u(q, 3, 24);
+                    gainStep2To = u(q, 0.5, 0.95);
+                }
+                gainSkew = q.nextInt(3) == 0 ? u(q, -0.15, 0.15) : 0;
+                if (q.nextInt(3) == 0) {
+                    double x0 = u(q, 5, 60), y0 = u(q, 20, 124), x1 = u(q, 5, 60), y1 = u(q, 20, 124), t0 = u(q, 2, 18);
+                    movers = String.format(Locale.US, "%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", x0, y0, x1, y1, t0, t0 + u(q, 2, 6), u(q, 8, 12));
+                }
+                if (q.nextInt(5) < 2) {
+                    blockers = String.format(Locale.US, "%.1f,%.1f,%.1f", u(q, 8, 60), u(q, 18, 126), u(q, 4, 9));
+                }
+                if (q.nextBoolean()) {
+                    hiveOffX = u(q, -4, 4);
+                    hiveOffY = u(q, -4, 4);
+                }
+                if (q.nextInt(5) < 2) {
+                    double x0 = u(q, 0, 50), y0 = u(q, 0, 110);
+                    slick = String.format(Locale.US, "%.1f,%.1f,%.1f,%.1f,%.2f", x0, y0, x0 + u(q, 20, 50), y0 + u(q, 20, 50), u(q, 0.3, 0.7));
+                }
+                if (q.nextInt(3) == 0) {
+                    brownoutAt = u(q, 2, 26);
+                    brownoutDrop = u(q, 1.5, 4);
+                    brownoutLen = u(q, 0.2, 0.8);
+                }
+                if (q.nextInt(3) == 0) {
+                    imuSpikeAt = u(q, 2, 26);
+                    imuSpikeDeg = (q.nextBoolean() ? 1 : -1) * u(q, 5, 25);
+                }
+                if (q.nextInt(5) < 2) {
+                    camStepAt = u(q, 2, 26);
+                    camPitchStep = u(q, -8, 8);
+                    camYawStep = u(q, -6, 6);
+                }
+                if (q.nextInt(3) == 0) {
+                    lightDipAt = u(q, 2, 24);
+                    lightDipLen = u(q, 1, 5);
+                    lightDipP = u(q, 0.0, 0.5);
+                }
+                if (q.nextInt(3) == 0) {
+                    startErrX += q.nextGaussian() * 3;
+                    startErrH += q.nextGaussian() * 5;
+                }
+                break;
+            }
             default:
-                throw new IllegalArgumentException("noise must be none, typical or harsh, not " + noise);
+                throw new IllegalArgumentException("noise must be none, typical, harsh, brutal or chaos, not " + noise);
         }
+    }
+
+    /** A short list of the kinds of trouble this scenario has switched on (for the results table). */
+    public String ingredients() {
+        List<String> l = new ArrayList<>();
+        if (robots > 0) l.add("robots" + robots);
+        if (defenders > 0) l.add("defender");
+        if (!movers.isEmpty()) l.add("mover");
+        if (!blockers.isEmpty()) l.add("blocker");
+        if (knockRate > 0) l.add("knocks");
+        if (gainWalk > 0 || gainWobble > 0) l.add("motorDrift");
+        if (gainStepWheel >= 0) l.add("wheelStep");
+        if (gainStep2Wheel >= 0) l.add("wheelStep2");
+        if (gainSkew != 0) l.add("skew");
+        if (hiveOffX != 0 || hiveOffY != 0) l.add("hiveOff");
+        if (!slick.isEmpty()) l.add("slick");
+        if (brownoutAt >= 0) l.add("brownout");
+        if (imuSpikeAt >= 0) l.add("imuSpike");
+        if (camStepAt >= 0) l.add("camKnock");
+        if (lightDipAt >= 0) l.add("lightDip");
+        return l.isEmpty() ? "-" : String.join(" ", l);
     }
 
     static double u(Random r, double lo, double hi) {

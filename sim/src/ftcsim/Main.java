@@ -156,6 +156,126 @@ public class Main {
                 out.add(m);
             }
         }
+        if (name.equals("brutal") || name.equals(op.toLowerCase(Locale.US) + "-brutal")) {
+            // much more noise than "harsh", motors that change strength mid-match, random knocks, other robots in the way
+            for (String alliance : new String[] {"red", "blue"}) {
+                for (String start : new String[] {"near", "far"}) {
+                    for (String up : new String[] {"near", "far"}) {
+                        for (int seed = 1; seed <= seeds; seed++) {
+                            out.add(sc("opmode", op, "alliance", alliance, "start", start, "up", up, "noise", "brutal", "seed", String.valueOf(seed)));
+                        }
+                    }
+                }
+            }
+        }
+        if (name.equals("interference") || name.equals(op.toLowerCase(Locale.US) + "-interference")) {
+            // ONE kind of interference at a time on an otherwise perfect robot, both start spots
+            String[][] cases = {
+                    {"motor-strength-wanders-5pct", "gainWalk", "0.05"},
+                    {"motor-strength-wobbles-10pct", "gainWobble", "0.10", "gainWobbleHz", "0.8"},
+                    {"FL-weakens-to-70pct-at-6s", "gainStepWheel", "0", "gainStepAt", "6", "gainStepTo", "0.7"},
+                    {"FR-weakens-to-70pct-at-6s", "gainStepWheel", "1", "gainStepAt", "6", "gainStepTo", "0.7"},
+                    {"BL-weakens-to-70pct-at-6s", "gainStepWheel", "2", "gainStepAt", "6", "gainStepTo", "0.7"},
+                    {"BR-weakens-to-70pct-at-6s", "gainStepWheel", "3", "gainStepAt", "6", "gainStepTo", "0.7"},
+                    {"FL-weakens-to-50pct-at-12s", "gainStepWheel", "0", "gainStepAt", "12", "gainStepTo", "0.5"},
+                    {"BR-weakens-to-50pct-at-12s", "gainStepWheel", "3", "gainStepAt", "12", "gainStepTo", "0.5"},
+                    {"knocks-0.3-per-s", "knockRate", "0.3"},
+                    {"knocks-0.3-per-s-big", "knockRate", "0.3", "knockIn", "6", "knockDeg", "15"},
+                    {"1-robot-wandering", "robots", "1"},
+                    {"3-robots-wandering", "robots", "3"},
+                    {"object-by-the-GARDEN", "blockers", "30,14,7"},
+                    {"object-in-the-middle-of-our-side", "blockers", "30,45,9"},
+                    {"object-near-the-leg", "blockers", "40,60,8"},
+            };
+            for (String start : new String[] {"near", "far"}) {
+                for (String[] c : cases) {
+                    for (int seed = 1; seed <= (c[0].contains("robot") || c[0].contains("knock") || c[0].contains("wanders") ? seeds : 1); seed++) {
+                        Map<String, String> m = sc("opmode", op, "start", start, "up", start, "noise", "none", "seed", String.valueOf(seed),
+                                "name", op + "-int-" + start + "-" + c[0] + "-s" + seed);
+                        for (int i = 1; i + 1 < c.length; i += 2) m.put(c[i], c[i + 1]);
+                        out.add(m);
+                    }
+                }
+            }
+        }
+        if (name.equals("chaos") || name.equals(op.toLowerCase(Locale.US) + "-chaos")) {
+            // every seed is a different random mix of base noise and kinds of trouble (see Scenario, noise=chaos);
+            // alliance, start spot and which CELL is up cycle with the seed. seeds=200 means 200 different matches
+            for (int seed = 1; seed <= seeds; seed++) {
+                out.add(sc("opmode", op, "alliance", seed % 2 == 0 ? "blue" : "red", "start", (seed / 2) % 2 == 0 ? "near" : "far",
+                        "up", (seed / 4) % 2 == 0 ? "near" : "far", "noise", "chaos", "seed", String.valueOf(seed)));
+            }
+        }
+        if (name.equals("interference2") || name.equals(op.toLowerCase(Locale.US) + "-interference2")) {
+            // the new kinds of trouble, ONE at a time on an otherwise perfect robot, both start spots
+            String[][] cases = {
+                    {"defender-arrives-at-6s", "defenders", "1", "defenderFrom", "6"},
+                    {"defender-arrives-at-0s", "defenders", "1", "defenderFrom", "0"},
+                    {"2-defenders", "defenders", "2", "defenderFrom", "4"},
+                    {"robot-crosses-our-wall-corridor-8s", "movers", "22,20,22,110,8,14,11"},
+                    {"robot-crosses-our-wall-corridor-14s", "movers", "22,110,22,20,14,20,11"},
+                    {"robot-parks-in-the-corridor-from-3s", "movers", "70,70,22,70,0,3,11"},
+                    {"robot-parks-by-the-shooting-spot-near", "movers", "40,20,40,22,0,1,11"},
+                    {"robot-parks-by-the-shooting-spot-far", "movers", "40,124,40,122,0,1,11"},
+                    {"robot-in-the-GARDEN-corner", "blockers", "22,16,9"},
+                    {"hive-3in-toward-our-wall", "hiveOffX", "-3"},
+                    {"hive-3in-toward-the-midline", "hiveOffX", "3"},
+                    {"hive-3in-toward-the-near-wall", "hiveOffY", "-3"},
+                    {"hive-3in-toward-the-far-wall", "hiveOffY", "3"},
+                    {"hive-5in-diagonal", "hiveOffX", "-5", "hiveOffY", "5"},
+                    {"slippery-corridor", "slick", "10,25,45,120,0.4"},
+                    {"slippery-start-area", "slick", "40,0,72,40,0.4"},
+                    {"slippery-everywhere", "slick", "0,0,72,144,0.5"},
+                    {"brownout-at-5s", "brownoutAt", "5", "brownoutDrop", "3", "brownoutLen", "0.5"},
+                    {"brownout-at-15s", "brownoutAt", "15", "brownoutDrop", "3", "brownoutLen", "0.5"},
+                    {"imu-jumps-20deg-at-6s", "imuSpikeAt", "6", "imuSpikeDeg", "20"},
+                    {"imu-jumps-minus-20deg-at-12s", "imuSpikeAt", "12", "imuSpikeDeg", "-20"},
+                    {"camera-knocked-8deg-down-at-8s", "camStepAt", "8", "camPitchStep", "-8"},
+                    {"camera-knocked-8deg-up-at-8s", "camStepAt", "8", "camPitchStep", "8"},
+                    {"camera-knocked-5deg-sideways-at-14s", "camStepAt", "14", "camYawStep", "5"},
+                    {"lights-flicker-3s-from-3s", "lightDipAt", "3", "lightDipLen", "3", "lightDipP", "0.1"},
+                    {"lights-flicker-6s-from-10s", "lightDipAt", "10", "lightDipLen", "6", "lightDipP", "0.2"},
+                    {"left-side-stronger-10pct-per-10s", "gainSkew", "0.1"},
+                    {"right-side-stronger-10pct-per-10s", "gainSkew", "-0.1"},
+                    {"two-wheels-weaken", "gainStepWheel", "0", "gainStepAt", "5", "gainStepTo", "0.6", "gainStep2Wheel", "3", "gainStep2At", "9", "gainStep2To", "0.6"},
+                    {"a-wheel-dies-at-8s", "gainStepWheel", "1", "gainStepAt", "8", "gainStepTo", "0.0"},
+                    {"start-10in-off-toward-the-midline", "startErrX", "10"},
+                    {"start-10in-off-toward-the-wall", "startErrX", "-10"},
+                    {"start-15deg-crooked", "startErrH", "15"},
+                    {"start-minus-15deg-crooked", "startErrH", "-15"},
+            };
+            for (String start : new String[] {"near", "far"}) {
+                for (String alliance : new String[] {"red", "blue"}) {
+                    for (String[] c : cases) {
+                        Map<String, String> m = sc("opmode", op, "alliance", alliance, "start", start, "up", start, "noise", "none", "seed", "1",
+                                "name", op + "-int2-" + alliance + "-" + start + "-" + c[0]);
+                        for (int i = 1; i + 1 < c.length; i += 2) m.put(c[i], c[i + 1]);
+                        out.add(m);
+                    }
+                }
+            }
+        }
+        if (name.equals("positions") || name.equals(op.toLowerCase(Locale.US) + "-positions")) {
+            // where the robot really is at the start: both alliances, both start spots, both CELL states, the driver
+            // placing it off along the wall (X) and crooked (heading), the other HIVE either way; perfect robot otherwise
+            for (String alliance : new String[] {"red", "blue"}) {
+                for (String start : new String[] {"near", "far"}) {
+                    for (String up : new String[] {"near", "far"}) {
+                        for (int errX : new int[] {-6, -3, 0, 3, 6}) {
+                            for (int errH : new int[] {-5, 0, 5}) {
+                                out.add(sc("opmode", op, "alliance", alliance, "start", start, "up", up, "noise", "none", "seed", "1",
+                                        "startErrX", String.valueOf(errX), "startErrH", String.valueOf(errH),
+                                        "name", op + "-pos-" + alliance + "-" + start + "-up" + up + "-x" + errX + "-h" + errH));
+                            }
+                        }
+                        for (String theirs : new String[] {"audience", "scoring"}) {
+                            out.add(sc("opmode", op, "alliance", alliance, "start", start, "up", up, "noise", "none", "seed", "1",
+                                    "theirUp", theirs, "name", op + "-pos-" + alliance + "-" + start + "-up" + up + "-theirs-" + theirs));
+                        }
+                    }
+                }
+            }
+        }
         if (mine || name.equals("misses")) {
             // balls that don't go in, and a HIVE that doesn't tip; perfect robot otherwise (red)
             String[][] cases = {
@@ -315,13 +435,14 @@ public class Main {
         Files.write(dir.resolve("summary.md"), md, StandardCharsets.UTF_8);
 
         List<String> csv = new ArrayList<>();
-        csv.add("name,opmode,alliance,start,up,pick,noise,seed,result,points,tips,tip_times,leave,park,volleys,down_volleys,midline_fouls,leg_hits,done_at,odo_err_max,odo_err_mean,odo_err_end,end_x,end_y,end_h,reasons");
+        csv.add("name,opmode,alliance,start,up,pick,noise,seed,result,points,tips,tip_times,leave,park,volleys,down_volleys,midline_fouls,leg_hits,done_at,odo_err_max,odo_err_mean,odo_err_end,end_x,end_y,end_h,leg_clear,obj_hits,knocks,ingredients,reasons");
         for (Runner.Result r : results) {
             Scenario s = r.s;
-            csv.add(String.format(Locale.US, "%s,%s,%s,%s,%s,%s,%s,%d,%s,%d,%d,\"%s\",%b,%b,%d,%d,%d,%d,%.1f,%.2f,%.2f,%.2f,%.1f,%.1f,%.0f,\"%s\"",
+            csv.add(String.format(Locale.US, "%s,%s,%s,%s,%s,%s,%s,%d,%s,%d,%d,\"%s\",%b,%b,%d,%d,%d,%d,%.1f,%.2f,%.2f,%.2f,%.1f,%.1f,%.0f,%.1f,%d,%d,%s,\"%s\"",
                     s.name, s.opmode, s.alliance, s.start, s.up, s.pick, s.noise, s.seed, r.verdict(), r.points, r.tips, r.tipTimes,
                     r.leave, r.park, r.volleyCount, r.downVolleys, r.midlineFouls, r.legHits, r.doneAt, r.odoErrMax, r.odoErrMean, r.odoErrEnd,
                     r.endPose == null ? 0 : r.endPose[0], r.endPose == null ? 0 : r.endPose[1], r.endPose == null ? 0 : r.endPose[2],
+                    Math.min(99, r.legClearMin), r.objHits, r.knocks, s.ingredients().replace(" ", "+"),
                     String.join("; ", r.pass ? r.notes : r.failReasons).replace("\"", "'")));
         }
         Files.write(dir.resolve("summary.csv"), csv, StandardCharsets.UTF_8);

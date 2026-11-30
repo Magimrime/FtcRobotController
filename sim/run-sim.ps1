@@ -6,12 +6,15 @@
 #   .\sim\run-sim.ps1 run alliance=blue start=far up=far noise=harsh seed=3
 #   .\sim\run-sim.ps1 run opmode=Auto3 up=far
 # Results: sim\results\ (summary.md + per-run .log, .csv, .svg).
+#   $env:SIM_TEAMCODE = 'C:\some\copy'                  compile Auto3/4/5 from a COPY of the teamcode folder instead of
+#                                                       TeamCode (try a changed constant without touching the real files)
 param([Parameter(ValueFromRemainingArguments = $true)] [string[]] $SimArgs)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 Push-Location $repo
 try {
     $teamcode = 'TeamCode/src/main/java/org/firstinspires/ftc/teamcode'
+    if ($env:SIM_TEAMCODE) { $teamcode = $env:SIM_TEAMCODE }
     $opmodes = @('Auto3', 'Auto4', 'Auto5')   # the OpModes the simulator can run (compiled straight from TeamCode)
     $sources = @(Get-ChildItem -Recurse -Filter *.java -Path sim/sdk, sim/src | ForEach-Object { $_.FullName })
     $opmodes = @($opmodes | Where-Object { Test-Path (Join-Path $teamcode "$_.java") })  # skip any not in this checkout

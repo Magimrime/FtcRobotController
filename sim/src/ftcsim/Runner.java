@@ -24,7 +24,7 @@ public class Runner {
         public final List<String> notes = new ArrayList<>();
         public int points, tips, partnerTips;
         public boolean leave, park;
-        public int midlineFouls, legHits, downVolleys, volleyCount;
+        public int midlineFouls, legHits, downVolleys, volleyCount, objHits, knocks;
         public double midlineMax, legDepthMax, legClearMin, midClearMin;
         public String crash = "";
         public double doneAt = -1;     // match second the OpMode finished (returned or showed "done"); -1 = still busy at 30 s
@@ -219,6 +219,8 @@ public class Runner {
         r.midlineFouls = w.midlineFouls;
         r.midlineMax = w.midlineMax;
         r.legHits = w.legHits;
+        r.objHits = w.objHits;
+        r.knocks = w.knocksDone;
         r.legDepthMax = w.legDepthMax;
         r.legClearMin = w.legClearMin;
         r.midClearMin = w.midClearMin;
@@ -263,6 +265,8 @@ public class Runner {
         if (r.midlineFouls > 0) r.failReasons.add(String.format(Locale.US, "crossed the midline (G402), up to %.1f in.", r.midlineMax));
         if (r.legHits > 0) r.failReasons.add(String.format(Locale.US, "hit a HIVE frame leg (%d time%s, %.1f in. deep)",
                 r.legHits, r.legHits > 1 ? "s" : "", r.legDepthMax));
+        if (r.objHits > 0) r.notes.add("ran into another robot / object " + r.objHits + "x");
+        if (r.knocks > 0) r.notes.add(r.knocks + " random knock(s)");
         if (r.downVolleys > 0) r.failReasons.add(r.downVolleys + " volley(s) shot at a DOWN CELL");
         if (r.tips == 0) r.failReasons.add("no TIP");
         r.pass = r.failReasons.isEmpty();

@@ -246,10 +246,12 @@ public class CameraModel {
             for (int k = 0; k < 4; k++) {
                 int id = cell * 4 + k;
                 if (hidden[id]) continue;
-                double[] tag = {Field.CELL_XY[cell][0] + Field.TAG_PLACE[k], Field.CELL_XY[cell][1], up ? s.upH : s.downH};
+                double[] cxy0 = wd.cellXY(cell);
+                double[] tag = {cxy0[0] + Field.TAG_PLACE[k], cxy0[1], up ? s.upH : s.downH};
                 double[] d = {tag[0] - cx, tag[1] - cy, tag[2] - cz};
                 double X = dot(d, xc), Y = dot(d, yc), Z = dot(d, zc);
                 if (Z < 2) continue;
+                if (wd.blocked(cx, cy, cz, tag[0], tag[1], tag[2])) continue;  // another robot is in the way
                 double dist = Math.sqrt(dot(d, d));
                 double half = Math.toDegrees(Math.atan(Field.TAG_SIZE / 2 / dist));
                 double ax = Math.toDegrees(Math.atan2(X, Z)), ay = Math.toDegrees(Math.atan2(Y, Z));
@@ -258,7 +260,9 @@ public class CameraModel {
                 if (cosO <= 0.02) continue;
                 double obliq = Math.toDegrees(Math.acos(Math.min(1, cosO)));
                 double shortPx = f * Field.TAG_SIZE * cosO / dist / ds;
-                double pFind = s.camPDetect * ramp(shortPx, minPx, goodPx) * (1 - ramp(obliq, s.camGoodAngle, s.camMaxAngle));
+                double mtNow = ctx.matchTime();
+                double dip = s.lightDipAt >= 0 && mtNow >= s.lightDipAt && mtNow < s.lightDipAt + s.lightDipLen ? s.lightDipP : 1;
+                double pFind = s.camPDetect * dip * ramp(shortPx, minPx, goodPx) * (1 - ramp(obliq, s.camGoodAngle, s.camMaxAngle));
                 if (rng.nextDouble() >= pFind) continue;
                 // 3D pose noise: mostly along the line of sight, growing with distance squared and steepness
                 double sd = s.camSigmaPx * dist * dist / (f * Field.TAG_SIZE * Math.max(cosO, 0.25));

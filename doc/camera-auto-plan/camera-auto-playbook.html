@@ -1,0 +1,987 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Camera Auto Playbook</title>
+<style>
+/* Layout: the field on the left, "what is happening right now" on the right, the 30-second timeline under the field. */
+:root{
+  /* field-notebook look: cool foam-tile greys, alliance red and blue, POLLEN yellow, camera teal */
+  --bg:#eef1f2; --surface:#ffffff; --ink:#18212b; --muted:#5b6977; --line:#d3dade;
+  --tile:#e4e8ea; --tile-line:#ccd3d8; --wall:#18212b; --frame:rgba(24,33,43,.045); --robot:#ffffff;
+  --red:#c42f3a; --red-soft:#f5d3d6; --blue:#2360c4; --blue-soft:#d3e1f6;
+  --pollen:#f2c316; --pollen-edge:#9c7a00; --cam:#0b8a84; --ok:#23804a; --warn:#bd5419; --violet:#7650c4; --slate:#8a98a5;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"Cascadia Mono","SF Mono",Consolas,"Liberation Mono",monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#10151a; --surface:#182027; --ink:#e6ebee; --muted:#95a3af; --line:#2b353e;
+    --tile:#1c242b; --tile-line:#2a343d; --wall:#c7d0d7; --frame:rgba(230,235,238,.05); --robot:#26303a;
+    --red:#ee5a63; --red-soft:#47222a; --blue:#5c94ec; --blue-soft:#1c3152;
+    --pollen:#f5cc2c; --pollen-edge:#e2b300; --cam:#2bc0b7; --ok:#4bb974; --warn:#ee8a4a; --violet:#a58af0; --slate:#6b7a87;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10151a; --surface:#182027; --ink:#e6ebee; --muted:#95a3af; --line:#2b353e;
+  --tile:#1c242b; --tile-line:#2a343d; --wall:#c7d0d7; --frame:rgba(230,235,238,.05); --robot:#26303a;
+  --red:#ee5a63; --red-soft:#47222a; --blue:#5c94ec; --blue-soft:#1c3152;
+  --pollen:#f5cc2c; --pollen-edge:#e2b300; --cam:#2bc0b7; --ok:#4bb974; --warn:#ee8a4a; --violet:#a58af0; --slate:#6b7a87;
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.5}
+.wrap{max-width:1120px;margin:0 auto;padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:22px}
+.eyebrow{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+h1{font-size:clamp(26px,4vw,36px);line-height:1.1;margin:0 0 10px;letter-spacing:-.015em;text-wrap:balance}
+.lead{margin:0;max-width:66ch;color:var(--muted)}
+.lead strong{color:var(--ink);font-weight:600}
+
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tab{font:inherit;color:var(--ink);text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-width:0}
+.tab b{font-size:15px}
+.tab span{font-size:12.5px;color:var(--muted);line-height:1.3}
+.tab em{font-style:normal;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted);margin-top:2px}
+.tab:hover{border-color:var(--muted)}
+.tab[aria-selected="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.tab[aria-selected="true"] em{color:var(--ink);font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cam);outline-offset:2px}
+.situation{margin:0;max-width:80ch}
+.situation b{font-weight:600}
+
+.stage{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:26px;align-items:start}
+.left{display:flex;flex-direction:column;gap:12px;min-width:0}
+#field{display:block;width:100%;height:auto;aspect-ratio:174/172;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.f-floor{fill:var(--tile)}
+.f-redhalf{fill:var(--red);opacity:.06}
+.f-bluehalf{fill:var(--blue);opacity:.06}
+.f-grid{stroke:var(--tile-line);stroke-width:.4}
+.f-wall{fill:none;stroke:var(--wall);stroke-width:1.6}
+.f-wall-red{stroke:var(--red);stroke-width:2.2;stroke-linecap:round}
+.f-wall-blue{stroke:var(--blue);stroke-width:2.2;stroke-linecap:round}
+.f-mid{stroke:var(--muted);stroke-width:.4;stroke-dasharray:2 2}
+.f-label{fill:var(--muted);font-size:3.5px;text-anchor:middle;font-family:var(--font)}
+.f-label.strong{fill:var(--ink);font-weight:600}
+.f-label.red{fill:var(--red);font-weight:600}
+.f-label.blue{fill:var(--blue);font-weight:600}
+.f-label.start{text-anchor:start}
+.f-label.small{font-size:3px}
+.f-frame{fill:var(--frame);stroke:var(--ink);stroke-width:.5;stroke-dasharray:1.6 1.3}
+.f-cell{stroke-width:.8;fill:var(--surface)}
+.f-cell.red{stroke:var(--red)}
+.f-cell.blue{stroke:var(--blue)}
+.f-cell.down{stroke-dasharray:1.6 1.1}
+.f-cell.red.up{fill:var(--red-soft)}
+.f-cell.blue.up{fill:var(--blue-soft)}
+.f-cellword{font-size:3.3px;text-anchor:middle;font-family:var(--font);font-weight:700;fill:var(--ink)}
+.f-cellword.down{font-weight:400;fill:var(--muted)}
+.f-tag{fill:var(--ink)}
+.f-tag.dim{opacity:.35}
+.f-garden{fill:var(--red)}
+.f-loading{fill:var(--red);opacity:.16}
+.f-loading-edge{fill:none;stroke:var(--red);stroke-width:.6;stroke-dasharray:2 1.2}
+.f-flower{fill:var(--surface);stroke:var(--muted);stroke-width:.6}
+.f-spot{fill:none;stroke:var(--muted);stroke-width:.45;stroke-dasharray:1.3 1.3}
+.pollen{fill:var(--pollen);stroke:var(--pollen-edge);stroke-width:.35}
+.nectar{fill:var(--red);stroke:var(--surface);stroke-width:.35}
+.incell{stroke-width:.25}
+.plan{fill:none;stroke:var(--muted);stroke-width:.55;stroke-dasharray:1.6 1.6;stroke-linejoin:round}
+.trail{fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;stroke-linecap:round;opacity:.8}
+.cone{stroke:none}
+.cone.idle,.cone.away{fill:var(--muted);opacity:.09}
+.cone.tags{fill:var(--cam);opacity:.22}
+.cone.color{fill:var(--pollen);opacity:.3}
+.cone.switch{fill:var(--pollen);opacity:.1;stroke:var(--pollen-edge);stroke-width:.5;stroke-dasharray:1.5 1.5}
+.cone.fail{fill:none;stroke:var(--muted);stroke-width:.5;stroke-dasharray:1.5 1.5}
+.sight{stroke:var(--cam);stroke-width:.55;fill:none}
+.sight.p{stroke:var(--pollen-edge)}
+.sight.n{stroke:var(--red);stroke-dasharray:1 1}
+.ring{fill:none;stroke:var(--cam);stroke-width:.6}
+.ring.p{stroke:var(--pollen-edge)}
+.ring.n{stroke:var(--red)}
+.robot-body{fill:var(--robot);stroke:var(--ink);stroke-width:.7}
+.robot-intake{stroke:var(--ok);stroke-width:1.7;stroke-linecap:round}
+.robot-intake.on{stroke-width:2.8}
+.robot-launcher{fill:var(--ink);opacity:.75}
+.robot-cam{fill:var(--cam);stroke:var(--surface);stroke-width:.3}
+.robot-count{fill:var(--ink);font-size:6.5px;font-weight:700;text-anchor:middle;font-family:var(--font)}
+.robot-tag{fill:var(--muted);font-size:2.6px;text-anchor:middle;font-family:var(--font)}
+.verdict rect{stroke-width:.6;fill:var(--surface)}
+.verdict text{font-size:4.2px;font-weight:700;text-anchor:middle;font-family:var(--font)}
+.verdict.ok rect{stroke:var(--ok)}.verdict.ok text{fill:var(--ok)}
+.verdict.warn rect{stroke:var(--warn)}.verdict.warn text{fill:var(--warn)}
+.verdict.mute rect{stroke:var(--muted)}.verdict.mute text{fill:var(--muted)}
+.mark circle{fill:var(--ink)}
+.mark text{fill:var(--surface);font-size:4.2px;font-weight:700;text-anchor:middle;font-family:var(--font)}
+
+.transport{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{font:inherit;font-weight:600;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 14px;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);min-width:86px}
+.speed{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+.speed select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+
+.tl{position:relative;height:26px;border-radius:6px;background:var(--surface);border:1px solid var(--line);overflow:hidden}
+.seg{position:absolute;top:0;bottom:0;border:0;padding:0;cursor:pointer;border-right:1px solid var(--surface)}
+.head{position:absolute;top:-1px;bottom:-1px;width:2px;background:var(--ink);box-shadow:0 0 0 1px var(--surface);pointer-events:none}
+.ticks{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:3px}
+#scrub{width:100%;margin:2px 0 0;accent-color:var(--ink)}
+.g-AIM{background:var(--cam)}.g-CHECK{background:var(--violet)}.g-LOOK{background:var(--pollen)}.g-SHOOT{background:var(--ink)}
+.g-COLLECT{background:var(--ok)}.g-DRIVE{background:var(--slate)}.g-PARK{background:var(--blue)}.g-DONE{background:var(--line)}
+
+.panel{display:flex;flex-direction:column;gap:16px;min-width:0}
+.now{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.clockrow{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.clock{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:34px;font-weight:700;line-height:1}
+.clock small{font-size:13px;font-weight:400;color:var(--muted);font-family:var(--font);margin-left:6px}
+.score{display:flex;gap:10px;align-items:baseline;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;flex-wrap:wrap}
+.score span.on{color:var(--ink);font-weight:600}
+.score strong{font-size:20px;color:var(--ink);font-family:var(--mono)}
+.stephead{display:flex;flex-direction:column;gap:4px}
+.chip{display:inline-flex;align-items:center;gap:7px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.dot{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
+h2{font-size:20px;line-height:1.2;margin:0;text-wrap:balance}
+.facts{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;font-size:14px}
+.facts dt{color:var(--muted);font-size:12px;letter-spacing:.06em;text-transform:uppercase;padding-top:2px;white-space:nowrap}
+.facts dd{margin:0;min-height:3.9em}
+.facts dd.short{min-height:2.6em}
+.cambadge{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:1px 9px;margin-bottom:3px;border:1px solid var(--line);color:var(--muted)}
+.cambadge.tags{color:var(--cam);border-color:var(--cam)}
+.cambadge.color,.cambadge.switch{color:var(--pollen-edge);border-color:var(--pollen-edge)}
+.cambadge.fail{color:var(--warn);border-color:var(--warn)}
+
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;counter-reset:s}
+.steps button{font:inherit;color:var(--ink);background:none;border:1px solid transparent;border-radius:7px;width:100%;display:grid;grid-template-columns:22px 12px minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 8px;text-align:left;cursor:pointer;font-size:14px}
+.steps button::before{counter-increment:s;content:counter(s);color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;text-align:right}
+.steps button:hover{background:var(--surface)}
+.steps button[aria-current="step"]{background:var(--surface);border-color:var(--line);font-weight:600}
+.steps .tm{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;font-weight:400;white-space:nowrap}
+.steps .nm{overflow-wrap:anywhere}
+h3{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 8px;font-weight:600}
+
+.below{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:26px;border-top:1px solid var(--line);padding-top:22px}
+.below p{margin:0 0 10px;max-width:62ch}
+.legend{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:7px 16px;font-size:13.5px}
+.legend li{display:flex;gap:9px;align-items:center}
+.legend svg{flex:none}
+.caveats{margin:0;padding-left:18px;font-size:14px;color:var(--muted);max-width:66ch}
+.caveats li{margin-bottom:5px}
+@media (max-width:860px){
+  .stage,.below{grid-template-columns:minmax(0,1fr)}
+  .tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .facts dd,.facts dd.short{min-height:0}
+}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">FTC 33498 &middot; BIOBUZZ &middot; a plan, no robot code yet</p>
+    <h1>Camera Auto Playbook</h1>
+    <p class="lead">Four example runs of the 30-second autonomous we are planning. The camera sits on the <strong>back</strong> of the robot next to the launcher, so the shaded wedge always points away from the intake. Positions and times are estimates taken from Auto3 and Auto4. Anything marked <strong>?</strong> still has to be checked on the field.</p>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Example runs" id="tabs"></div>
+  <p class="situation" id="situation"></p>
+
+  <div class="stage">
+    <div class="left">
+      <svg id="field" role="img" aria-label="Top view of the field with the robot, the HIVE and the balls"></svg>
+      <div class="transport">
+        <button class="btn primary" id="play" type="button">Play</button>
+        <button class="btn" id="restart" type="button">Restart</button>
+        <label class="speed" for="speed">Speed
+          <select id="speed"><option value="0.5">half</option><option value="1" selected>real time</option><option value="2">double</option></select>
+        </label>
+      </div>
+      <div>
+        <div class="tl" id="tl"></div>
+        <div class="ticks" aria-hidden="true"><span>0</span><span>5</span><span>10</span><span>15</span><span>20</span><span>25</span><span>30 s</span></div>
+        <input id="scrub" type="range" min="0" max="30" step="0.05" value="0" aria-label="Time in the 30-second autonomous">
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="now">
+        <div class="clockrow">
+          <div class="clock"><span id="clock">0.0</span><small>of 30 s</small></div>
+          <div class="score" aria-live="off">
+            <span id="scLeave">LEAVE 3</span><span id="scTip">TIP 20</span><span id="scPark">PARK 5</span>
+            <strong id="scTotal">0</strong><span>points</span>
+          </div>
+        </div>
+        <div class="stephead">
+          <span class="chip"><span class="dot" id="stepDot"></span><span id="stepGroup"></span></span>
+          <h2 id="stepName"></h2>
+        </div>
+        <dl class="facts">
+          <dt>Robot</dt><dd id="fRobot"></dd>
+          <dt>Camera</dt><dd><span class="cambadge" id="camBadge"></span><br><span id="fCamera"></span></dd>
+          <dt>If it fails</dt><dd class="short" id="fFail"></dd>
+        </dl>
+      </div>
+      <div>
+        <h3>The steps of this run</h3>
+        <ol class="steps" id="steps"></ol>
+      </div>
+    </div>
+  </div>
+
+  <div class="below">
+    <div>
+      <h3>What this run shows</h3>
+      <p id="lesson"></p>
+      <h3 style="margin-top:18px">How to read the picture</h3>
+      <ul class="legend">
+        <li><svg width="26" height="26" viewBox="-11 -11 22 22"><rect class="robot-body" x="-8.5" y="-8.5" width="17" height="17" rx="2"/><line class="robot-intake" x1="-6.6" y1="-8.5" x2="6.6" y2="-8.5"/><rect class="robot-launcher" x="-3.4" y="5.1" width="6.8" height="3.4" rx=".8"/><circle class="robot-cam" cx="5.6" cy="7.6" r="1.5"/></svg>Robot. Green edge = intake (front). Dark block and dot = launcher and camera (back). The number is the POLLEN it holds.</li>
+        <li><svg width="26" height="26" viewBox="0 0 26 26"><polygon class="cone tags" points="13,24 3,2 23,2"/></svg>Camera wedge, bright = reading tags</li>
+        <li><svg width="26" height="26" viewBox="0 0 26 26"><polygon class="cone color" points="13,24 3,2 23,2"/></svg>Yellow wedge = looking for POLLEN</li>
+        <li><svg width="26" height="26" viewBox="0 0 26 26"><polygon class="cone idle" points="13,24 3,2 23,2"/></svg>Pale wedge = camera not used in this step</li>
+        <li><svg width="26" height="14" viewBox="0 0 26 14"><circle class="pollen" cx="7" cy="7" r="4"/><circle class="nectar" cx="19" cy="7" r="5"/></svg>POLLEN (yellow) and our NECTAR (red)</li>
+        <li><svg width="26" height="14" viewBox="0 0 26 14"><rect class="f-cell red up" x="1" y="1" width="24" height="12" rx="2"/></svg>CELL pointing up: the only one to shoot at</li>
+        <li><svg width="26" height="14" viewBox="0 0 26 14"><rect class="f-cell red down" x="1" y="1" width="24" height="12" rx="2"/></svg>CELL pointing down</li>
+        <li><svg width="26" height="14" viewBox="0 0 26 14"><line class="trail" x1="1" y1="4" x2="25" y2="4"/><line class="plan" x1="1" y1="10" x2="25" y2="10"/></svg>Driven so far, and the path still planned</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Before you trust the picture</h3>
+      <ul class="caveats">
+        <li>Every time is an estimate built from Auto3&rsquo;s numbers (about 13 s of driving, 2.6 s per load). None is measured yet.</li>
+        <li>&ldquo;Four POLLEN tip the HIVE&rdquo; is an assumption. The near CELL starts with 3 NECTAR already in it and the far one starts empty, so the two may not behave the same.</li>
+        <li>Where the pieces land after a TIP is drawn, not measured.</li>
+        <li>The LOADING ZONE and FLOWER places are our reading of the manual&rsquo;s text. Check them against the field drawing.</li>
+        <li>The camera telling an UP CELL from a down one has not been tried on the robot. It is the first thing to test.</li>
+        <li>The Hunt run assumes the camera can see the floor near the robot. With today&rsquo;s guessed tilt (15&deg; up) it probably sees the floor only from about 6 ft away.</li>
+        <li>The plan itself, with the reasons and the test list, is in <strong>CAMERA_AUTO_PLAN.md</strong>.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+/*
+ * The field, the robot and the four example runs of the camera-driven auto plan.
+ * Shared by the animated page (browser) and by the script that draws the still pictures (Node).
+ *
+ * Field positions are in inches, seen from the RED alliance:
+ *   x = inches from the RED wall, y = inches from the AUDIENCE wall.
+ * Heading is the way the robot's FRONT (the intake) faces: 0 = toward the blue wall,
+ * 90 = toward the far wall. The launcher and the camera are on the BACK.
+ * The numbers come from Auto3.java and Auto4.java. Times are estimates, not measurements.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.SIM = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var AUTO = 30;            // seconds
+  var ROBOT = 17;           // inches, drawn square (the start spot is 8.5 in. from the wall)
+  var CAM_BACK = 8;         // CAMERA_BACK in the code (a guess, not measured)
+  var HFOV = 54.5;          // Limelight 3A, degrees
+  var CAM_RANGE = 64;       // how far the cone is drawn
+  var FLIGHT = 0.45;        // seconds a launched POLLEN is in the air (drawn)
+  var CELL = {
+    near: { x: 59, y: 62, name: 'near CELL', tag: 'RED AUDIENCE' },
+    far: { x: 59, y: 82, name: 'far CELL', tag: 'RED SCORING' }
+  };
+  var START = { x: 60, y: 8.5, h: -90 };
+  var FAR_SPOT = { x: 62, y: 135.5 };
+  var PARK_SPOT = { x: 14, y: 131 };
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function ease(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+  function angDiff(a, b) { var d = (b - a) % 360; if (d > 180) d -= 360; if (d < -180) d += 360; return d; }
+
+  // ------------------------------------------------------------------ the steps, as reusable pieces
+
+  var GARDEN_BALLS = [['g1', 2.5], ['g2', 5.5], ['g3', 8.5], ['g4', 11.5]].map(function (b) {
+    return { id: b[0], k: 'p', x: b[1], y: 1.6 };
+  });
+  var SPILL_NEAR = [  // where the pieces of the near CELL end up after a TIP (drawn, not measured)
+    { id: 's1', k: 'p', x: 48, y: 44 }, { id: 's2', k: 'p', x: 50, y: 38 }, { id: 's3', k: 'p', x: 46, y: 47 },
+    { id: 's4', k: 'p', x: 38, y: 36 }, { id: 'n1', k: 'n', x: 70, y: 41 }, { id: 'n2', k: 'n', x: 69.5, y: 47 },
+    { id: 'n3', k: 'n', x: 40, y: 46 }
+  ];
+  var SPILL_NEAR_BIG = SPILL_NEAR.concat([
+    { id: 's5', k: 'p', x: 44, y: 40 }, { id: 's6', k: 'p', x: 71, y: 33 }, { id: 's7', k: 'p', x: 42, y: 49 }
+  ]);
+  var SPILL_FAR = [
+    { id: 'f1', k: 'p', x: 56, y: 112 }, { id: 'f2', k: 'p', x: 63, y: 106 }, { id: 'f3', k: 'p', x: 50, y: 104 },
+    { id: 'f4', k: 'p', x: 66, y: 116 }
+  ];
+
+  function aim1() {
+    return { g: 'AIM', name: 'Aim, shot 1', d: 2.0, cam: 'tags', look: ['near'],
+      robot: 'Stands on the start spot, front pressed on the wall. The flywheel speeds up.',
+      camera: 'Reads the 4 tags under the near CELL. Is it the CELL that points up? How far away is it, and how many degrees is the aim off? Turns a little if it is off.',
+      fail: 'No tags: it shoots the way it stands, like Auto3 today.' };
+  }
+  function shoot(cell, n, miss) {
+    return { g: 'SHOOT', name: 'Shoot ' + n + ' into the ' + CELL[cell].name, d: 0.4 + 0.55 * n, cam: 'idle',
+      ev: [{ t: 0.3, shot: cell, n: n, gap: 0.5, miss: miss || {} }],
+      robot: 'The siphon turns once and the POLLEN fly into the CELL that points up.',
+      camera: 'Not used while shooting.',
+      fail: 'A ball jams or bounces out: the next step notices that the HIVE did not tip.' };
+  }
+  function checkTipped(cell, to, spill) {
+    return { g: 'CHECK', name: 'Did the HIVE tip?', d: 1.0, cam: 'tags', look: [cell],
+      ev: [{ t: 0.15, tip: to, spill: spill }, { t: 0.75, verdict: 'TIPPED', tone: 'ok' }],
+      robot: 'Waits one second. That also keeps it from driving under a HIVE that is still dropping balls (rule G409).',
+      camera: 'Looks at the same CELL again. Its tags tilted away or disappeared, so the HIVE tipped and the other CELL now points up. (What the camera really sees after a TIP is test 3 in the plan.)',
+      fail: 'Cannot tell: assume it tipped and carry on with the plan.' };
+  }
+  function collectGarden() {
+    return { g: 'COLLECT', name: 'Collect the GARDEN', d: 4.0, path: [[60, 29.5], [30, 29.5], [10, 18.5], [10, 8.5]], cam: 'idle',
+      ev: [{ t: 3.0, intake: true }, { t: 3.7, pick: ['g1', 'g2', 'g3', 'g4'] }, { t: 4.0, intake: false }],
+      robot: 'One motion to the GARDEN corner with the intake on for the last line. The wall stops it. 4 POLLEN go in.',
+      camera: 'Not needed here: the GARDEN POLLEN always start in the same place, so the robot drives there from memory.',
+      fail: 'Blocked on the way: it skips the rest of this path and goes on from where it really is.' };
+  }
+  function home(text) {
+    return { g: 'DRIVE', name: 'Home along the wall', d: 2.5, path: [[10, 11.5], [60, 11.5], [60, 8.5]], cam: 'idle',
+      robot: text || 'Slides back to the start line and presses on the wall. A wall is a sure position, so the odometry starts fresh.',
+      camera: 'The HIVE tags pass through the picture: a chance to correct the position (build step 3).',
+      fail: 'Blocked: it goes on from where it really is.' };
+  }
+  function crossUnder() {
+    return { g: 'DRIVE', name: 'Cross under the HIVE', d: 4.0, path: [[60, 100.5], [62, 129.5]], cam: 'idle',
+      robot: 'Straight back under the HIVE, launcher first, slowing down onto the turn spot (Auto3’s GREEN path).',
+      camera: 'Looks the way it drives. Under the HIVE the tags are too close and too steep to read.',
+      fail: 'Spilled balls or a robot in the way: go around the frame (Auto3\u2019s RED path) if there is time. If not, park.' };
+  }
+  function turnAround() {
+    return { g: 'DRIVE', name: 'Turn around', d: 1.5, turnBy: 180, cam: 'idle',
+      robot: 'The only big turn: half a turn on the spot, so the launcher and the camera face the HIVE again.',
+      camera: 'The far CELL comes into view near the end of the turn.',
+      fail: 'The turn runs out of time: carry on, the wall squares the robot up.' };
+  }
+  function pressFar() {
+    return { g: 'DRIVE', name: 'Press on the far wall', d: 0.5, path: [[FAR_SPOT.x, FAR_SPOT.y]], cam: 'idle',
+      robot: 'Drives forward until the front is on the far wall. This is the mirror of the start spot.',
+      camera: 'Not used.',
+      fail: 'No wall where it expected one: the odometry was off. Aim with the tags, or park.' };
+  }
+  function aim2(cell, d) {
+    return { g: 'AIM', name: 'Aim, shot 2', d: d || 1.0, cam: 'tags', look: [cell],
+      ev: [{ t: (d || 1.0) - 0.35, verdict: CELL[cell].name.toUpperCase() + ' IS UP', tone: 'ok' }],
+      robot: 'Stands still. The flywheel is already at speed.',
+      camera: 'Reads the tags under the ' + CELL[cell].name + '. Two questions: is this the CELL that points up, and does the launcher point at its middle?',
+      fail: 'This CELL does not point up (the HIVE never tipped, or our partner tipped it back): do not shoot here. Park and keep the POLLEN for TeleOp.' };
+  }
+  function park(path, d, text) {
+    return { g: 'PARK', name: 'Park in the LOADING ZONE', d: d, path: path, cam: 'idle',
+      ev: [{ t: d - 0.05, score: 'park' }, { t: d - 0.05, score: 'leave' }],
+      robot: text || 'Backs a few inches off the wall, slides sideways into the LOADING ZONE and stops without touching a wall.',
+      camera: 'Not needed. The odometry is fresh from the wall it just left.',
+      fail: 'Rule for every step: if there are less than about 4 seconds left, stop what you are doing and park.' };
+  }
+  function done() {
+    return { g: 'DONE', name: 'Done, standing still', d: 0, cam: 'idle',
+      robot: 'Stands still off the wall and inside the LOADING ZONE until AUTO ends. Spare time is the safety margin.',
+      camera: 'Could already look for POLLEN, ready for TeleOp.',
+      fail: '' };
+  }
+
+  var scenarios = [
+    {
+      id: 'a', tab: 'Plan A', title: 'Everything works',
+      situation: 'Both volleys tip the HIVE. The camera confirms each step.',
+      lesson: 'Two TIPS, LEAVE and PARK. The camera does not make this run faster. It makes the robot sure before each decision.',
+      garden: true,
+      steps: [aim1(), shoot('near', 4), checkTipped('near', 'far', SPILL_NEAR), collectGarden(), home(), crossUnder(),
+        turnAround(), pressFar(), aim2('far'), shoot('far', 4), checkTipped('far', 'near', SPILL_FAR),
+        park([[62, 131], [PARK_SPOT.x, PARK_SPOT.y]], 3.0), done()]
+    },
+    {
+      id: 'b', tab: 'No tip', title: 'The first shots do not tip the HIVE',
+      situation: 'One POLLEN bounces out. Three are not enough, so the near CELL still points up.',
+      lesson: 'Without the check the robot would cross and shoot at a CELL that points down: no TIP, and maybe a foul (G417). With the check it stays and tips the HIVE with the second load.',
+      garden: true,
+      steps: [aim1(), shoot('near', 4, { 3: [66, 47] }),
+        { g: 'CHECK', name: 'Did the HIVE tip?', d: 1.0, cam: 'tags', look: ['near'],
+          ev: [{ t: 0.75, verdict: 'NOT TIPPED', tone: 'warn' }],
+          robot: 'Waits one second.',
+          camera: 'The tags under the near CELL are exactly where they were. The HIVE did NOT tip. Decision: stay on this side.',
+          fail: 'Cannot tell: assume it tipped and carry on with Plan A.' },
+        collectGarden(),
+        home('Back to the same shooting spot. The near CELL still points up, so this is where the next load goes.'),
+        aim2('near'), shoot('near', 4), checkTipped('near', 'far', SPILL_NEAR_BIG),
+        park([[60, 14], [28, 26], [28, 124], [PARK_SPOT.x, PARK_SPOT.y]], 5.8,
+          'Empty, with 13 seconds left: not enough for another load. Drives around the HIVE frame to the LOADING ZONE.'),
+        done()]
+    },
+    {
+      id: 'c', tab: 'No camera', title: 'The camera sees nothing',
+      situation: 'The Limelight is unplugged, or it does not find the tags (as with the red side in the last test).',
+      lesson: 'This is the floor. With no camera the new auto behaves like Auto3 plus a parking move, so adding the camera can never make it worse.',
+      garden: true,
+      steps: [
+        { g: 'AIM', name: 'Flywheel up, no camera', d: 2.0, cam: 'fail',
+          robot: 'Same start. The flywheel speeds up.',
+          camera: 'No picture, or no tags. The INIT screen already said so before the match, so the drive team knows.',
+          fail: 'This IS the fallback: everything runs from the plan and the odometry.' },
+        (function () { var s = shoot('near', 4); s.cam = 'fail'; return s; })(),
+        { g: 'CHECK', name: 'Wait for the HIVE', d: 0.6, cam: 'fail',
+          ev: [{ t: 0.1, tip: 'far', spill: SPILL_NEAR }, { t: 0.3, verdict: 'ASSUMED TIPPED', tone: 'mute' }],
+          robot: 'A short fixed wait, so it does not drive under a HIVE that is dropping balls.',
+          camera: 'Cannot check. The plan ASSUMES the HIVE tipped.',
+          fail: 'If it did not tip, the second load is wasted. That is the price of running blind.' },
+        collectGarden(), home(), crossUnder(), turnAround(), pressFar(),
+        (function () { var s = shoot('far', 4); s.cam = 'fail'; return s; })(),
+        { g: 'CHECK', name: 'Wait for the HIVE', d: 0.6, cam: 'fail',
+          ev: [{ t: 0.1, tip: 'near', spill: SPILL_FAR }, { t: 0.3, verdict: 'ASSUMED TIPPED', tone: 'mute' }],
+          robot: 'A short fixed wait.', camera: 'Cannot check.', fail: '' },
+        park([[62, 131], [PARK_SPOT.x, PARK_SPOT.y]], 3.0), done()]
+    },
+    {
+      id: 'd', tab: 'Hunt', title: 'Hunt the spilled POLLEN (stretch goal)',
+      situation: 'The GARDEN is empty (our partner took it). The robot collects what the HIVE dropped instead. This run needs a camera that can see the floor close to the robot, which today\u2019s camera tilt probably cannot.',
+      lesson: 'The camera sees one slice of the floor and then has to look away to eat. One look, one sweep: 3 of the 4 POLLEN. Three may be too few to tip the empty far CELL, so this run scores the same as skipping the hunt, but it leaves the far CELL partly full for TeleOp. Build this last.',
+      garden: false,
+      steps: [aim1(), shoot('near', 4), checkTipped('near', 'far', SPILL_NEAR),
+        { g: 'LOOK', name: 'Switch the camera to yellow', d: 0.8, cam: 'switch',
+          robot: 'Stands still on the start spot.',
+          camera: 'The Limelight looks for ONE thing at a time. It switches from tags to yellow here, standing still, because the program waits while it switches.',
+          fail: 'The switch takes longer than 1.5 s: give up the hunt and park.' },
+        { g: 'LOOK', name: 'Look for POLLEN', d: 0.6, cam: 'color',
+          ev: [{ t: 0.3, verdict: '3 POLLEN, 2 NECTAR SEEN', tone: 'ok' }],
+          robot: 'Stands still: a picture is only trusted from a robot that is not moving.',
+          camera: 'Finds the yellow balls behind the robot and remembers where each one is on the field. The fourth POLLEN is outside the picture. It plans one line that passes over the most POLLEN and stays clear of NECTAR.',
+          fail: 'Nothing yellow in view: no hunt. Park.' },
+        { g: 'COLLECT', name: 'Turn the intake to the POLLEN', d: 1.4, turnBy: -160, cam: 'away',
+          robot: 'Turns around, because the intake is on the front and the camera on the back.',
+          camera: 'Now looks AWAY from the POLLEN. From here on the robot works from memory.',
+          fail: 'Pushed while turning: the remembered spots are off. Sweep anyway, it costs little.' },
+        { g: 'COLLECT', name: 'Sweep over the remembered spots', d: 1.6, path: [[48.0, 41.4]], cam: 'away',
+          ev: [{ t: 0.0, intake: true }, { t: 0.95, pick: ['s2'] }, { t: 1.2, pick: ['s1'] }, { t: 1.4, pick: ['s3'] }, { t: 1.6, intake: false }],
+          robot: 'Drives over the three spots with the intake on, blind. It cannot see or count what goes in.',
+          camera: 'Still looks away.',
+          fail: 'The wheels stop turning (something in the way): back off and go on with what it has.' },
+        { g: 'DRIVE', name: 'Cross under the HIVE, intake first', d: 3.4, path: [[58, 52], [61, 100], [62, 127]], turn: 90, cam: 'idle',
+          robot: 'It already faces the far wall, so it drives forward under the HIVE and needs no turn at the other side.',
+          camera: 'Looks back at the start wall. Not used.',
+          fail: 'Blocked: back off and park.' },
+        { g: 'DRIVE', name: 'Press on the far wall', d: 0.4, path: [[FAR_SPOT.x, FAR_SPOT.y]], cam: 'idle',
+          robot: 'Front onto the far wall.', camera: 'Not used.', fail: '' },
+        (function () { var s = aim2('far', 1.4); s.name = 'Switch to tags, aim shot 2'; return s; })(),
+        shoot('far', 3),
+        { g: 'CHECK', name: 'Did the HIVE tip?', d: 1.0, cam: 'tags', look: ['far'],
+          ev: [{ t: 0.75, verdict: 'NOT TIPPED', tone: 'warn' }],
+          robot: 'Waits one second.',
+          camera: 'The far CELL did not move. Three POLLEN may be too few to tip an empty CELL (to be measured). They stay in the CELL and count toward the next TIP in TeleOp.',
+          fail: '' },
+        park([[62, 131], [PARK_SPOT.x, PARK_SPOT.y]], 3.0), done()]
+    }
+  ];
+
+  // ------------------------------------------------------------------ working out the runs
+
+  function pathLen(pts) {
+    var L = 0;
+    for (var i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    return L;
+  }
+  function along(pts, len, f) {
+    if (pts.length < 2 || len <= 0) return [pts[0][0], pts[0][1]];
+    var want = f * len;
+    for (var i = 1; i < pts.length; i++) {
+      var seg = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      if (want <= seg || i === pts.length - 1) {
+        var u = seg > 0 ? clamp(want / seg, 0, 1) : 1;
+        return [lerp(pts[i - 1][0], pts[i][0], u), lerp(pts[i - 1][1], pts[i][1], u)];
+      }
+      want -= seg;
+    }
+    return pts[pts.length - 1].slice();
+  }
+
+  function prepare(scn) {
+    var t = 0, pose = { x: START.x, y: START.y, h: START.h };
+    scn.events = [];
+    scn.steps.forEach(function (st, i) {
+      if (st.g === 'DONE') st.d = Math.max(0, AUTO - t);
+      st.i = i; st.t0 = t; st.t1 = t + st.d; st.p0 = { x: pose.x, y: pose.y, h: pose.h };
+      st.pts = [[pose.x, pose.y]].concat(st.path || []);
+      st.len = pathLen(st.pts);
+      st.dh = st.turnBy != null ? st.turnBy : st.turn != null ? angDiff(pose.h, st.turn) : 0;
+      var end = st.pts[st.pts.length - 1];
+      pose = { x: end[0], y: end[1], h: pose.h + st.dh };
+      st.p1 = { x: pose.x, y: pose.y, h: pose.h };
+      t = st.t1;
+    });
+    scn.total = t;
+    scn.steps.forEach(function (st) {
+      (st.ev || []).forEach(function (ev) {
+        var T = st.t0 + ev.t;
+        if (ev.shot) {
+          for (var k = 0; k < ev.n; k++) {
+            var tl = T + k * ev.gap;
+            var p = poseAt(scn, tl);
+            var c = CELL[ev.shot];
+            var miss = ev.miss && ev.miss[k];
+            scn.events.push({ T: tl, type: 'launch', land: tl + FLIGHT, cell: miss ? null : ev.shot,
+              from: [p.x - 8.5 * Math.cos(p.h * Math.PI / 180), p.y - 8.5 * Math.sin(p.h * Math.PI / 180)],
+              to: miss ? [c.x + (k - 1.5) * 1.5, c.y] : [c.x + (k - 1.5) * 3.2, c.y - 1.5],
+              rest: miss || null, id: 'm' + st.i + '_' + k });
+          }
+        } else if (ev.tip) {
+          scn.events.push({ T: T, type: 'tip', to: ev.tip, spill: ev.spill || [] });
+        } else if (ev.pick) {
+          scn.events.push({ T: T, type: 'pick', ids: ev.pick });
+        } else if (ev.score) {
+          scn.events.push({ T: T, type: 'score', key: ev.score });
+        } else if (ev.verdict) {
+          scn.events.push({ T: T, type: 'verdict', text: ev.verdict, tone: ev.tone || 'ok', until: st.t1 + 0.6 });
+        } else if (ev.intake != null) {
+          scn.events.push({ T: T, type: 'intake', on: ev.intake });
+        }
+      });
+    });
+    scn.events.sort(function (a, b) { return a.T - b.T; });
+    scn.track = [];
+    for (var s = 0; s <= scn.total + 1e-6; s += 0.05) {
+      var q = poseAt(scn, s);
+      scn.track.push([q.x, q.y, s]);
+    }
+    var end = stateAt(scn, AUTO);
+    scn.points = end.score.total;
+    return scn;
+  }
+
+  function stepAt(scn, T) {
+    var steps = scn.steps;
+    for (var i = 0; i < steps.length; i++) if (T < steps[i].t1) return steps[i];
+    return steps[steps.length - 1];
+  }
+
+  function poseAt(scn, T) {
+    var st = stepAt(scn, T);
+    var u = st.d > 0 ? clamp((T - st.t0) / st.d, 0, 1) : 1;
+    var e = ease(u);
+    var pos = along(st.pts, st.len, e);
+    return { x: pos[0], y: pos[1], h: st.p0.h + st.dh * e, step: st, u: u };
+  }
+
+  function stateAt(scn, T) {
+    T = clamp(T, 0, AUTO);
+    var pose = poseAt(scn, T);
+    var s = {
+      t: T, robot: pose, step: pose.step, held: 4, up: 'near', swing: null,
+      cell: { near: { p: 0, n: 3 }, far: { p: 0, n: 0 } },
+      floor: scn.garden ? GARDEN_BALLS.map(function (b) { return { id: b.id, k: b.k, x: b.x, y: b.y }; }) : [],
+      flying: [], verdict: null, intake: false,
+      score: { tip: 0, tips: 0, park: 0, leave: 0, total: 0 }
+    };
+    scn.events.forEach(function (ev) {
+      if (ev.T > T) return;
+      var dt = T - ev.T;
+      if (ev.type === 'launch') {
+        s.held--;
+        if (T < ev.land) {
+          s.flying.push({ u: dt / FLIGHT, x: lerp(ev.from[0], ev.to[0], dt / FLIGHT), y: lerp(ev.from[1], ev.to[1], dt / FLIGHT) });
+        } else if (ev.cell) {
+          s.cell[ev.cell].p++;
+        } else {
+          var r = clamp((T - ev.land) / 0.7, 0, 1), e1 = 1 - (1 - r) * (1 - r);
+          s.floor.push({ id: ev.id, k: 'p', x: lerp(ev.to[0], ev.rest[0], e1), y: lerp(ev.to[1], ev.rest[1], e1) });
+        }
+      } else if (ev.type === 'tip') {
+        var from = ev.to === 'far' ? 'near' : 'far';
+        s.swing = dt < 0.6 ? { to: ev.to, u: dt / 0.6 } : null;
+        if (dt >= 0.3) s.up = ev.to;
+        if (dt >= 0.25) {
+          s.cell[from] = { p: 0, n: 0 };
+          var r2 = clamp((dt - 0.25) / 0.9, 0, 1), e2 = 1 - (1 - r2) * (1 - r2);
+          ev.spill.forEach(function (b) {
+            s.floor.push({ id: b.id, k: b.k, x: lerp(CELL[from].x, b.x, e2), y: lerp(CELL[from].y, b.y, e2) });
+          });
+        }
+        if (dt >= 0.6) { s.score.tip += 20; s.score.tips++; }
+      } else if (ev.type === 'pick') {
+        s.floor = s.floor.filter(function (b) {
+          if (ev.ids.indexOf(b.id) < 0) return true;
+          if (b.k === 'p') s.held++;
+          return false;
+        });
+      } else if (ev.type === 'score') {
+        s.score[ev.key] = ev.key === 'park' ? 5 : 3;
+      } else if (ev.type === 'verdict') {
+        if (T < ev.until) s.verdict = { text: ev.text, tone: ev.tone };
+      } else if (ev.type === 'intake') {
+        s.intake = ev.on;
+      }
+    });
+    s.score.total = s.score.tip + s.score.park + s.score.leave;
+    s.cam = camera(s);
+    return s;
+  }
+
+  /** Where the camera is, which way it looks, and what it can see right now. */
+  function camera(s) {
+    var p = s.robot, rad = p.h * Math.PI / 180;
+    var c = { x: p.x - CAM_BACK * Math.cos(rad), y: p.y - CAM_BACK * Math.sin(rad), dir: p.h + 180, mode: s.step.cam || 'idle', sees: [] };
+    function inView(x, y, range) {
+      var dx = x - c.x, dy = y - c.y, dist = Math.hypot(dx, dy);
+      if (dist > range || dist < 1) return false;
+      return Math.abs(angDiff(c.dir, Math.atan2(dy, dx) * 180 / Math.PI)) <= HFOV / 2;
+    }
+    if (c.mode === 'tags') {
+      (s.step.look || []).forEach(function (k) {
+        if (inView(CELL[k].x, CELL[k].y, 80)) c.sees.push({ x: CELL[k].x, y: CELL[k].y, k: 'tag' });
+      });
+    } else if (c.mode === 'color') {
+      s.floor.forEach(function (b) { if (inView(b.x, b.y, CAM_RANGE)) c.sees.push({ x: b.x, y: b.y, k: b.k }); });
+    }
+    return c;
+  }
+
+  scenarios.forEach(prepare);
+
+  return {
+    AUTO: AUTO, ROBOT: ROBOT, HFOV: HFOV, CAM_RANGE: CAM_RANGE, CAM_BACK: CAM_BACK, CELL: CELL,
+    START: START, FAR_SPOT: FAR_SPOT, PARK_SPOT: PARK_SPOT,
+    scenarios: scenarios, stateAt: stateAt, poseAt: poseAt, stepAt: stepAt, angDiff: angDiff,
+    GROUPS: {
+      AIM: 'Aim with the tags', LOOK: 'Look for POLLEN', SHOOT: 'Shoot', CHECK: 'Check the HIVE',
+      COLLECT: 'Collect', DRIVE: 'Drive', PARK: 'Park', DONE: 'Spare time'
+    }
+  };
+});
+
+</script>
+<script>
+/*
+ * Draws the field as SVG text. Used by the animated page (every frame) and by the script that
+ * makes the still pictures, so both always show the same thing.
+ * Colors are CSS variables (--ink, --red, ...): the page sets them per theme, the still pictures
+ * get fixed values.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./sim.js'));
+  else root.FIELD = factory(root.SIM);
+})(typeof self !== 'undefined' ? self : this, function (SIM) {
+  'use strict';
+
+  var VIEW = { x: -15, y: -11, w: 174, h: 172 };
+  function Y(y) { return 144 - y; }
+  function n(v) { return (Math.round(v * 100) / 100).toString(); }
+
+  var CSS = [
+    '.f-floor{fill:var(--tile)}',
+    '.f-redhalf{fill:var(--red);opacity:.06}',
+    '.f-bluehalf{fill:var(--blue);opacity:.06}',
+    '.f-grid{stroke:var(--tile-line);stroke-width:.4}',
+    '.f-wall{fill:none;stroke:var(--wall);stroke-width:1.6}',
+    '.f-wall-red{stroke:var(--red);stroke-width:2.2;stroke-linecap:round}',
+    '.f-wall-blue{stroke:var(--blue);stroke-width:2.2;stroke-linecap:round}',
+    '.f-mid{stroke:var(--muted);stroke-width:.4;stroke-dasharray:2 2}',
+    '.f-label{fill:var(--muted);font-size:3.5px;text-anchor:middle;font-family:var(--font)}',
+    '.f-label.strong{fill:var(--ink);font-weight:600}',
+    '.f-label.red{fill:var(--red);font-weight:600}',
+    '.f-label.blue{fill:var(--blue);font-weight:600}',
+    '.f-label.start{text-anchor:start}',
+    '.f-label.small{font-size:3px}',
+    '.f-frame{fill:var(--frame);stroke:var(--ink);stroke-width:.5;stroke-dasharray:1.6 1.3}',
+    '.f-cell{stroke-width:.8;fill:var(--surface)}',
+    '.f-cell.red{stroke:var(--red)}',
+    '.f-cell.blue{stroke:var(--blue)}',
+    '.f-cell.down{stroke-dasharray:1.6 1.1}',
+    '.f-cell.red.up{fill:var(--red-soft)}',
+    '.f-cell.blue.up{fill:var(--blue-soft)}',
+    '.f-cellword{font-size:3.3px;text-anchor:middle;font-family:var(--font);font-weight:700;fill:var(--ink)}',
+    '.f-cellword.down{font-weight:400;fill:var(--muted)}',
+    '.f-tag{fill:var(--ink)}',
+    '.f-tag.dim{opacity:.35}',
+    '.f-garden{fill:var(--red)}',
+    '.f-loading{fill:var(--red);opacity:.16}',
+    '.f-loading-edge{fill:none;stroke:var(--red);stroke-width:.6;stroke-dasharray:2 1.2}',
+    '.f-flower{fill:var(--surface);stroke:var(--muted);stroke-width:.6}',
+    '.f-spot{fill:none;stroke:var(--muted);stroke-width:.45;stroke-dasharray:1.3 1.3}',
+    '.pollen{fill:var(--pollen);stroke:var(--pollen-edge);stroke-width:.35}',
+    '.nectar{fill:var(--red);stroke:var(--surface);stroke-width:.35}',
+    '.incell{stroke-width:.25}',
+    '.plan{fill:none;stroke:var(--muted);stroke-width:.55;stroke-dasharray:1.6 1.6;stroke-linejoin:round}',
+    '.trail{fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;stroke-linecap:round;opacity:.8}',
+    '.cone{stroke:none}',
+    '.cone.idle,.cone.away{fill:var(--muted);opacity:.09}',
+    '.cone.tags{fill:var(--cam);opacity:.22}',
+    '.cone.color{fill:var(--pollen);opacity:.3}',
+    '.cone.switch{fill:var(--pollen);opacity:.1;stroke:var(--pollen-edge);stroke-width:.5;stroke-dasharray:1.5 1.5}',
+    '.cone.fail{fill:none;stroke:var(--muted);stroke-width:.5;stroke-dasharray:1.5 1.5}',
+    '.sight{stroke:var(--cam);stroke-width:.55;fill:none}',
+    '.sight.p{stroke:var(--pollen-edge)}',
+    '.sight.n{stroke:var(--red);stroke-dasharray:1 1}',
+    '.ring{fill:none;stroke:var(--cam);stroke-width:.6}',
+    '.ring.p{stroke:var(--pollen-edge)}',
+    '.ring.n{stroke:var(--red)}',
+    '.robot-body{fill:var(--robot);stroke:var(--ink);stroke-width:.7}',
+    '.robot-intake{stroke:var(--ok);stroke-width:1.7;stroke-linecap:round}',
+    '.robot-intake.on{stroke-width:2.8}',
+    '.robot-launcher{fill:var(--ink);opacity:.75}',
+    '.robot-cam{fill:var(--cam);stroke:var(--surface);stroke-width:.3}',
+    '.robot-count{fill:var(--ink);font-size:6.5px;font-weight:700;text-anchor:middle;font-family:var(--font)}',
+    '.robot-tag{fill:var(--muted);font-size:2.6px;text-anchor:middle;font-family:var(--font)}',
+    '.verdict rect{stroke-width:.6;fill:var(--surface)}',
+    '.verdict text{font-size:4.2px;font-weight:700;text-anchor:middle;font-family:var(--font)}',
+    '.verdict.ok rect{stroke:var(--ok)}.verdict.ok text{fill:var(--ok)}',
+    '.verdict.warn rect{stroke:var(--warn)}.verdict.warn text{fill:var(--warn)}',
+    '.verdict.mute rect{stroke:var(--muted)}.verdict.mute text{fill:var(--muted)}',
+    '.mark circle{fill:var(--ink)}',
+    '.mark text{fill:var(--surface);font-size:4.2px;font-weight:700;text-anchor:middle;font-family:var(--font)}'
+  ].join('\n');
+
+  function text(x, y, cls, s, extra) {
+    return '<text x="' + n(x) + '" y="' + n(y) + '" class="' + cls + '"' + (extra || '') + '>' + s + '</text>';
+  }
+
+  /** Everything that never moves: floor, walls, the HIVE frame, the blue HIVE, zones, labels. */
+  function base() {
+    var s = '';
+    s += '<rect class="f-floor" x="0" y="0" width="144" height="144"/>';
+    s += '<rect class="f-redhalf" x="0" y="0" width="72" height="144"/>';
+    s += '<rect class="f-bluehalf" x="72" y="0" width="72" height="144"/>';
+    for (var i = 1; i < 6; i++) {
+      s += '<line class="f-grid" x1="' + i * 24 + '" y1="0" x2="' + i * 24 + '" y2="144"/>';
+      s += '<line class="f-grid" x1="0" y1="' + i * 24 + '" x2="144" y2="' + i * 24 + '"/>';
+    }
+    s += '<line class="f-mid" x1="72" y1="0" x2="72" y2="144"/>';
+    s += '<rect class="f-wall" x="-0.8" y="-0.8" width="145.6" height="145.6"/>';
+    s += '<line class="f-wall-red" x1="-1.4" y1="0" x2="-1.4" y2="144"/>';
+    s += '<line class="f-wall-blue" x1="145.4" y1="0" x2="145.4" y2="144"/>';
+    'ABCDEF'.split('').forEach(function (c, k) { s += text(12 + 24 * k, 149.6, 'f-label ' + (k < 3 ? 'red' : 'blue'), c); });
+    for (var r = 1; r <= 6; r++) s += text(-4.4, Y(24 * r - 12) + 1.2, 'f-label', r);
+    s += text(72, 156.5, 'f-label strong', 'AUDIENCE');
+    s += text(72, -5, 'f-label strong', 'FAR WALL');
+    s += text(-10.5, 72, 'f-label red', 'RED WALL', ' transform="rotate(-90 -10.5 72)"');
+    s += text(154.5, 72, 'f-label blue', 'BLUE WALL', ' transform="rotate(90 154.5 72)"');
+    // zones
+    s += '<rect class="f-loading" x="0" y="' + n(Y(144)) + '" width="23" height="11"/>';
+    s += '<rect class="f-loading-edge" x="0" y="' + n(Y(144)) + '" width="23" height="11"/>';
+    s += text(0, -5, 'f-label small start', 'LOADING ZONE ?');
+    s += '<rect class="f-garden" x="0" y="' + n(Y(2.2)) + '" width="23" height="2.2"/>';
+    s += text(24.5, Y(2.2), 'f-label small start', 'GARDEN');
+    s += '<circle class="f-flower" cx="48" cy="' + n(Y(142)) + '" r="2.6"/>';
+    s += text(48, -5, 'f-label small', 'FLOWER ?');
+    s += '<circle class="f-flower" cx="96" cy="' + n(Y(2)) + '" r="2.6"/>';
+    s += text(96, Y(6.5), 'f-label small', 'FLOWER ?');
+    // the HIVE frame and the blue HIVE (drawn the way it starts: its far CELL up)
+    s += '<rect class="f-frame" x="47" y="' + n(Y(92)) + '" width="50" height="40" rx="1.5"/>';
+    s += cell(85, 82, 'blue', true, null);
+    s += cell(85, 62, 'blue', false, null);
+    s += text(59, Y(72) + 1.2, 'f-label small red', 'RED HIVE');
+    s += text(85, Y(72) + 1.2, 'f-label small blue', 'BLUE HIVE');
+    // the two places the robot shoots from
+    s += '<rect class="f-spot" x="' + n(SIM.START.x - 8.5) + '" y="' + n(Y(SIM.START.y + 8.5)) + '" width="17" height="17" rx="1.5"/>';
+    s += '<rect class="f-spot" x="' + n(SIM.FAR_SPOT.x - 8.5) + '" y="' + n(Y(SIM.FAR_SPOT.y + 8.5)) + '" width="17" height="17" rx="1.5"/>';
+    s += text(80, Y(5.5), 'f-label small', 'START', '');
+    s += text(84, Y(137.5), 'f-label small', 'SHOT 2', '');
+    return s;
+  }
+
+  /** One CELL seen from above: 20 in. wide, 12 deep, its 4 tags, and whether it points up. */
+  function cell(cx, cy, color, up, content) {
+    var s = '<rect class="f-cell ' + color + (up ? ' up' : ' down') + '" x="' + n(cx - 10) + '" y="' + n(Y(cy + 6)) + '" width="20" height="12" rx="1.6"/>';
+    var inner = cy < 72 ? cy + 3.6 : cy - 3.6;   // the tag row sits on the side toward the field middle
+    [-6.5, -2.75, 2.75, 6.5].forEach(function (d) {
+      s += '<rect class="f-tag' + (up ? '' : ' dim') + '" x="' + n(cx + d - 1.2) + '" y="' + n(Y(inner) - 1.2) + '" width="2.4" height="2.4"/>';
+    });
+    var wordY = cy < 72 ? cy - 2.6 : cy + 2.6;
+    if (content && (content.p || content.n)) {
+      var k = 0, total = content.p + content.n, x0 = cx - (total - 1) * 1.25;
+      for (var a = 0; a < content.n; a++, k++) s += '<circle class="nectar incell" cx="' + n(x0 + k * 2.5) + '" cy="' + n(Y(wordY)) + '" r="1.25"/>';
+      for (var b = 0; b < content.p; b++, k++) s += '<circle class="pollen incell" cx="' + n(x0 + k * 2.5) + '" cy="' + n(Y(wordY)) + '" r="1.1"/>';
+    } else {
+      s += text(cx, Y(wordY) + 1.2, 'f-cellword' + (up ? '' : ' down'), up ? 'UP' : 'down');
+    }
+    return s;
+  }
+
+  function cone(cam) {
+    var R = SIM.CAM_RANGE, pts = [n(cam.x) + ',' + n(Y(cam.y))];
+    for (var i = 0; i <= 12; i++) {
+      var a = (cam.dir - SIM.HFOV / 2 + i * SIM.HFOV / 12) * Math.PI / 180;
+      pts.push(n(cam.x + R * Math.cos(a)) + ',' + n(Y(cam.y + R * Math.sin(a))));
+    }
+    var s = '<polygon class="cone ' + cam.mode + '" points="' + pts.join(' ') + '"/>';
+    if (cam.mode === 'fail') {
+      var m = cam.dir * Math.PI / 180;
+      s += text(cam.x + 30 * Math.cos(m), Y(cam.y + 30 * Math.sin(m)) + 1.2, 'f-label small', 'no tags');
+    }
+    cam.sees.forEach(function (t) {
+      var cls = t.k === 'tag' ? '' : ' ' + t.k;
+      s += '<line class="sight' + cls + '" x1="' + n(cam.x) + '" y1="' + n(Y(cam.y)) + '" x2="' + n(t.x) + '" y2="' + n(Y(t.y)) + '"/>';
+      s += '<circle class="ring' + cls + '" cx="' + n(t.x) + '" cy="' + n(Y(t.y)) + '" r="' + (t.k === 'tag' ? 4.2 : 2.8) + '"/>';
+    });
+    return s;
+  }
+
+  function robot(p, held, intakeOn) {
+    var s = '<g transform="translate(' + n(p.x) + ' ' + n(Y(p.y)) + ') rotate(' + n(-p.h) + ')">';
+    s += '<rect class="robot-body" x="-8.5" y="-8.5" width="17" height="17" rx="2"/>';
+    s += '<rect class="robot-launcher" x="-8.5" y="-3.4" width="3.4" height="6.8" rx=".8"/>';
+    s += '<circle class="robot-cam" cx="-7.6" cy="5.6" r="1.5"/>';
+    s += '<line class="robot-intake' + (intakeOn ? ' on' : '') + '" x1="8.5" y1="-6.6" x2="8.5" y2="6.6"/>';
+    s += '</g>';
+    s += text(p.x, Y(p.y) + 2.3, 'robot-count', held);
+    return s;
+  }
+
+  function polyline(cls, track, upTo) {
+    var pts = [];
+    for (var i = 0; i < track.length; i++) {
+      if (upTo != null && track[i][2] > upTo) break;
+      pts.push(n(track[i][0]) + ',' + n(Y(track[i][1])));
+    }
+    return pts.length > 1 ? '<polyline class="' + cls + '" points="' + pts.join(' ') + '"/>' : '';
+  }
+
+  /** Everything that moves, for one moment of one run. opts.marks = numbered dots for still pictures. */
+  function dynamic(scn, st, opts) {
+    opts = opts || {};
+    var s = '';
+    s += polyline('plan', scn.track, null);
+    s += polyline('trail', scn.track, st.t);
+    s += cell(59, 62, 'red', st.up === 'near', st.cell.near);   // drawn over the path: the robot drives under it
+    s += cell(59, 82, 'red', st.up === 'far', st.cell.far);
+    st.floor.forEach(function (b) {
+      s += '<circle class="' + (b.k === 'p' ? 'pollen' : 'nectar') + '" cx="' + n(b.x) + '" cy="' + n(Y(b.y)) + '" r="' + (b.k === 'p' ? 1.5 : 1.9) + '"/>';
+    });
+    if (!opts.noCone) s += cone(st.cam);
+    if (!opts.noRobot) s += robot(st.robot, st.held, st.intake);
+    st.flying.forEach(function (b) {
+      var r = 1.5 + 1.3 * Math.sin(Math.PI * b.u);
+      s += '<circle class="pollen" cx="' + n(b.x) + '" cy="' + n(Y(b.y)) + '" r="' + n(r) + '"/>';
+    });
+    if (st.verdict && !opts.noVerdict) {
+      var w = st.verdict.text.length * 2.55 + 8;
+      s += '<g class="verdict ' + st.verdict.tone + '"><rect x="' + n(110 - w / 2) + '" y="' + n(Y(112) - 5) + '" width="' + n(w) + '" height="9.4" rx="2.2"/>';
+      s += '<text x="110" y="' + n(Y(112) + 1.3) + '">' + st.verdict.text + '</text></g>';
+    }
+    (opts.marks || []).forEach(function (m) {
+      s += '<g class="mark"><circle cx="' + n(m.x) + '" cy="' + n(Y(m.y)) + '" r="3.4"/><text x="' + n(m.x) + '" y="' + n(Y(m.y) + 1.5) + '">' + m.n + '</text></g>';
+    });
+    return s;
+  }
+
+  return { VIEW: VIEW, CSS: CSS, base: base, dynamic: dynamic, Y: Y };
+});
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var S = SIM, F = FIELD;
+  function $(id) { return document.getElementById(id); }
+  var svg = $('field');
+  svg.setAttribute('viewBox', [F.VIEW.x, F.VIEW.y, F.VIEW.w, F.VIEW.h].join(' '));
+  svg.innerHTML = '<g>' + F.base() + '</g><g id="dyn"></g>';
+  var dyn = $('dyn');
+
+  var scn = S.scenarios[0], t = 0, playing = false, speed = 1, lastStamp = null, shownStep = null, head = null;
+  var CAM_WORDS = { tags: 'reading tags', color: 'looking for yellow', 'switch': 'switching to yellow', fail: 'no picture or no tags', idle: 'not used', away: 'looking away' };
+
+  // the tabs
+  S.scenarios.forEach(function (sc, i) {
+    var b = document.createElement('button');
+    b.className = 'tab'; b.type = 'button'; b.id = 'tab-' + sc.id;
+    b.setAttribute('role', 'tab');
+    b.innerHTML = '<b>' + sc.tab + '</b><span>' + sc.title + '</span><em>' + sc.points + ' points</em>';
+    b.addEventListener('click', function () { choose(i, true); });
+    $('tabs').appendChild(b);
+  });
+
+  function choose(i, autoplay) {
+    scn = S.scenarios[i]; t = 0; shownStep = null;
+    Array.prototype.forEach.call($('tabs').children, function (b, k) { b.setAttribute('aria-selected', k === i ? 'true' : 'false'); });
+    $('situation').innerHTML = '<b>The situation:</b> ' + scn.situation;
+    $('lesson').textContent = scn.lesson;
+    var tl = $('tl'); tl.innerHTML = '';
+    var list = $('steps'); list.innerHTML = '';
+    scn.steps.forEach(function (st) {
+      var seg = document.createElement('button');
+      seg.type = 'button'; seg.className = 'seg g-' + st.g; seg.title = st.name; seg.tabIndex = -1;
+      seg.setAttribute('aria-hidden', 'true');
+      seg.style.left = (st.t0 / S.AUTO * 100) + '%'; seg.style.width = (st.d / S.AUTO * 100) + '%';
+      seg.addEventListener('click', function () { jump(st.t0); });
+      tl.appendChild(seg);
+      var li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = '<span class="dot g-' + st.g + '"></span><span class="nm">' + st.name + '</span><span class="tm">' + st.t0.toFixed(1) + ' to ' + st.t1.toFixed(1) + ' s</span>';
+      b.addEventListener('click', function () { jump(st.t0); });
+      li.appendChild(b); list.appendChild(li);
+    });
+    head = document.createElement('div'); head.className = 'head'; tl.appendChild(head);
+    setPlaying(!!autoplay && !reduced);
+    if (!autoplay && reduced) t = 5.4;
+    render();
+  }
+
+  function jump(to) { t = Math.min(S.AUTO, to + 0.001); render(); }
+
+  function setPlaying(on) {
+    playing = on; lastStamp = null;
+    $('play').textContent = on ? 'Pause' : (t >= S.AUTO ? 'Replay' : 'Play');
+    if (on) requestAnimationFrame(frame);
+  }
+
+  function frame(stamp) {
+    if (!playing) return;
+    if (lastStamp != null) t += Math.min(0.1, (stamp - lastStamp) / 1000) * speed;
+    lastStamp = stamp;
+    if (t >= S.AUTO) { t = S.AUTO; render(); setPlaying(false); return; }
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  function render() {
+    var st = S.stateAt(scn, t);
+    dyn.innerHTML = F.dynamic(scn, st);
+    $('clock').textContent = t.toFixed(1);
+    $('scrub').value = t;
+    head.style.left = 'calc(' + (t / S.AUTO * 100) + '% - 1px)';
+    $('scLeave').className = st.score.leave ? 'on' : '';
+    $('scPark').className = st.score.park ? 'on' : '';
+    $('scTip').className = st.score.tips ? 'on' : '';
+    $('scTip').textContent = st.score.tips > 1 ? 'TIP 20 × ' + st.score.tips : 'TIP 20';
+    $('scTotal').textContent = st.score.total;
+    if (st.step !== shownStep) {
+      shownStep = st.step;
+      $('stepDot').className = 'dot g-' + st.step.g;
+      $('stepGroup').textContent = S.GROUPS[st.step.g];
+      $('stepName').textContent = st.step.name;
+      $('fRobot').textContent = st.step.robot;
+      $('fCamera').textContent = st.step.camera;
+      $('fFail').textContent = st.step.fail || 'Nothing special: the next step carries on.';
+      var mode = st.step.cam || 'idle';
+      $('camBadge').className = 'cambadge ' + mode;
+      $('camBadge').textContent = CAM_WORDS[mode];
+      Array.prototype.forEach.call($('steps').querySelectorAll('button'), function (b, k) {
+        if (k === st.step.i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+      });
+    }
+    if (!playing) $('play').textContent = t >= S.AUTO ? 'Replay' : 'Play';
+  }
+
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('play').addEventListener('click', function () {
+    if (!playing && t >= S.AUTO) t = 0;
+    setPlaying(!playing);
+  });
+  $('restart').addEventListener('click', function () { t = 0; shownStep = null; render(); setPlaying(true); });
+  $('speed').addEventListener('change', function () { speed = parseFloat(this.value) || 1; });
+  $('scrub').addEventListener('input', function () { setPlaying(false); t = parseFloat(this.value) || 0; render(); });
+
+  choose(0, !reduced);
+  if (reduced) { t = 5.4; render(); }
+})();
+</script>
+
+</body>
+</html>

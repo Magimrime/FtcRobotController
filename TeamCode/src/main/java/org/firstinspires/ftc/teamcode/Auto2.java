@@ -22,15 +22,16 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
  * (intake) pressed against the wall, back (launcher) facing our upward CELL. It never turns.
  * ROUTE (straight lines, from the drawing): back 21, right 30, straight to 10 in. in front of the
  * GARDEN corner, forward into it with the intake on. Home: back off the wall 3 in., slide left
- * along the wall until in line with the start spot, then forward until pressed against the wall,
- * where it started, and shoot.
+ * along the wall until in line with the start spot, then forward until pressed against the wall.
+ * There it eases onto the exact start spot (0 ahead, 0 right) facing the start way (heading 0),
+ * and shoots.
  *
- * BLOCKS: forward(n)  back(n)  left(n)  right(n)  goTo(ahead, right)  shoot()  spinSiphon(turns)  setIntake(power)
+ * BLOCKS: drivePath(spots, endsAtWall)  collectGarden()  shoot()  spinSiphon(turns)  setIntake(power)
  *
- * MOVING: every move is one straight line of the chart. The robot drives along that line, uses
- * odometry (wheel encoders + IMU) to measure how far it has got, and only gently steers back onto
- * the line if it drifts off: it never cuts across diagonally. If it twists more than MAX_TWIST
- * degrees it stops and turns back on the spot before driving on.
+ * MOVING: straight lines of the chart, at full speed, without stopping at the corners and without
+ * ever turning: it always faces the way it started. Odometry (wheel encoders + IMU) says every
+ * loop where the robot really is; being pushed off the line or twisted is corrected inside the
+ * same wheel powers while it keeps driving. It never cuts across diagonally.
  *
  * DEBUG SCREEN (Driver Hub): what it is doing, odometry (position, heading, how far off the line),
  * each wheel's encoder count and whether it works, the IMU and wheel headings, and a map.
@@ -38,16 +39,29 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 @Autonomous(name = "Auto2", group = "Robot", preselectTeleOp = "TeleOp")
 public class Auto2 extends LinearOpMode {
 
-    // Route, inches from the start spot.
+    // THE ROUTE: spots {inches ahead of, inches right of} the start spot. Each list is driven as ONE
+    // motion: straight lines through the spots, full speed, no stopping at the corners, never turning.
     static final double CORNER_BACK = 21, CORNER_RIGHT = 30, GARDEN_RIGHT = 50, GARDEN_APPROACH = 10;
     static final double WALL_GAP = 3;  // how far it backs off the wall to slide home along it
+    // To the GARDEN: back, right, straight to in front of the GARDEN corner, then forward into it with
+    // the intake on. The last spot is past the wall on purpose: the wall stops it.
+    static final double[][] TO_GARDEN = {{-CORNER_BACK, 0}, {-CORNER_BACK, CORNER_RIGHT},
+            {-GARDEN_APPROACH, GARDEN_RIGHT}, {15, GARDEN_RIGHT}};
+    // Home: a tiny bit off the wall, straight along it to the start line, forward into the start wall.
+    static final double[][] HOME = {{-WALL_GAP, GARDEN_RIGHT}, {-WALL_GAP, 0}, {WALL_GAP + 3, 0}};
+    // The start spot itself: eased onto from the wall, so it shoots from exactly where it started.
+    static final double[][] START = {{0, 0}};
+    static final double SETTLE_TWIST = 3;  // degrees: closer than this to the start heading counts as straight
 
     // Shooting. The siphon can't count its turns: if it does too many or too few, change SECONDS_PER_TURN.
     static final double RPM = 2800, SIPHON_POWER = 0.3, SECONDS_PER_TURN = 1.5;
 
-    // Driving: always full speed while moving.
-    static final double DRIVE_POWER = 1.0, MAX_TWIST = 10;
-    static final double LINE_GAIN = 0.04, MAX_LINE_FIX = 0.15;        // gentle steering back onto the line
+    // Driving: always full speed. Being pushed off the line or twisted is corrected inside the same
+    // wheel powers while it keeps driving (see drivePath).
+    static final double DRIVE_POWER = 1.0;
+    static final double LINE_GAIN = 0.1, MAX_LINE_FIX = 0.5;     // sideways power per inch off the line
+    static final double TWIST_GAIN = 0.02, MAX_TWIST_FIX = 0.3;  // turn power per degree twisted
+    static final double SLOW_ZONE = 10, MIN_POWER = 0.1;         // easing onto a last spot in open field only
     static final double INCH_PER_TICK = Math.PI * 96 / 25.4 / 537.7;  // 96 mm wheels, 537.7 ticks/turn
     static final double TURN_RADIUS = (350 + 300) / 2.0 / 25.4;      // inches, for turning from the wheels
 
@@ -86,9 +100,10 @@ public class Auto2 extends LinearOpMode {
 
         // ------------------------------------------------------------ THE PLAN
         shoot();
-        goToGarden();
-        collectGarden(15);
-        returnToStart();
+        collectGarden();           // one motion into the GARDEN, intake on for the last line
+        drivePath(HOME, true);     // one motion home, the start wall stops it
+        posAhead = planAhead = 0;  // pressed on the wall = exactly ahead 0, the same wall it started on
+        drivePath(START, false);   // ease along the wall onto the start spot and turn back to heading 0
         shoot();
 
         while (opModeIsActive()) {  // keeps the debug screen up until AUTO ends
@@ -97,47 +112,55 @@ public class Auto2 extends LinearOpMode {
         }
     }
 
-    // ================================================================ COMBINATION BLOCKS
+    // ================================================================ BLOCKS
 
-    void goToGarden() {
-        back(CORNER_BACK);
-        right(CORNER_RIGHT);
-        goTo(-GARDEN_APPROACH, GARDEN_RIGHT);
-    }
-
-    void collectGarden(double inches) {
-        setIntake(1);
-        forward(inches);  // stops when the wall stops it
+    /** ONE motion into the GARDEN, the intake coming on for the last line; the wall stops it. */
+    void collectGarden() {
+        drivePath(TO_GARDEN, true, TO_GARDEN.length - 1);
         ElapsedTime timer = new ElapsedTime();
-        while (opModeIsActive() && timer.seconds() < 0.25) {
+        while (opModeIsActive() && timer.seconds() < 0.25) {  // pressed on the wall: let the balls in
             updateOdometry();
             show("collecting");
         }
         setIntake(0);
+        posAhead = planAhead = 0;  // pressed on the wall = exactly ahead 0, the same wall it started on
     }
-
-    /** From the GARDEN: back off the wall a tiny bit, slide along it to the start spot, push onto the wall. */
-    void returnToStart() {
-        back(WALL_GAP);            // a tiny bit off the wall
-        left(planRight);           // straight along the wall, back in line with the start spot
-        forward(WALL_GAP + 3);     // 3 in. past the wall, so it ends up pressed against it
-        posAhead = planAhead = 0;  // touching the wall = exactly the start distance
-    }
-
-    // ================================================================ BLOCKS
-
-    void forward(double inches) { goTo(planAhead + inches, planRight); }
-    void back(double inches)    { goTo(planAhead - inches, planRight); }
-    void right(double inches)   { goTo(planAhead, planRight + inches); }
-    void left(double inches)    { goTo(planAhead, planRight - inches); }
 
     /**
-     * Drives along the straight line from where it should be now to a spot (inches ahead of /
-     * right of the start) at full speed, measuring with odometry how far along the line it has got;
-     * if it has drifted off the line it steers back gently, never diagonally.
-     * Stops early if something (a wall) stops it; the next move then starts from where it really is.
+     * ONE motion through these spots: straight lines, full speed, no stopping at the corners, and
+     * it never turns. Every loop odometry (wheel encoders + IMU) says where the robot really is,
+     * and the wheel powers come from three things added together:
+     *   along the line    full speed toward the next spot
+     *   off the line      pushed sideways? a push back onto the line (LINE_GAIN per inch)
+     *   twisted           turned? a small turn back to the start direction (TWIST_GAIN per degree)
+     * The along / off-the-line part is turned by the robot's real heading first (mecanum math), so
+     * it keeps moving straight along the line even while a twist is being taken out.
+     * endsAtWall = the last line runs full speed into a wall, which stops it (a sure position).
+     * Otherwise it eases onto the last spot over SLOW_ZONE inches and stops there, once it is also
+ * facing the start way again (within SETTLE_TWIST degrees).
+     * If something else stops it (another robot), the rest of the path is skipped and the next path
+     * starts from where it really is.
      */
-    void goTo(double ahead, double right) {
+    void drivePath(double[][] spots, boolean endsAtWall) {
+        drivePath(spots, endsAtWall, -1);
+    }
+
+    /** Same, with the intake coming on when line number intakeFromSpot starts (-1 = never). */
+    void drivePath(double[][] spots, boolean endsAtWall, int intakeFromSpot) {
+        for (int i = 0; i < spots.length; i++) {
+            if (i == intakeFromSpot) {
+                setIntake(1);
+            }
+            boolean last = i == spots.length - 1;
+            if (!driveLine(spots[i][0], spots[i][1], last && !endsAtWall)) {
+                break;  // blocked
+            }
+        }
+        setWheels(0, 0, 0);
+    }
+
+    /** One line of a path; the wheels are left running at the end unless easeIn. False if blocked. */
+    boolean driveLine(double ahead, double right, boolean easeIn) {
         targetAhead = ahead;
         targetRight = right;
         double fromAhead = planAhead;
@@ -146,7 +169,8 @@ public class Auto2 extends LinearOpMode {
         double lineAhead = (ahead - fromAhead) / Math.max(length, 0.001);  // direction of the line
         double lineRight = (right - fromRight) / Math.max(length, 0.001);
         ElapsedTime timer = new ElapsedTime();
-        ElapsedTime stuck = new ElapsedTime();  // time since it last got a quarter inch further
+        ElapsedTime stuck = new ElapsedTime();    // time since it last got a quarter inch further
+        ElapsedTime settled = new ElapsedTime();  // time it has been on the last spot
         double furthest = -Double.MAX_VALUE;
         boolean blocked = false;
         while (opModeIsActive() && timer.seconds() < 2 + length / 8) {
@@ -155,38 +179,46 @@ public class Auto2 extends LinearOpMode {
             double movedRight = posRight - fromRight;
             double along = movedAhead * lineAhead + movedRight * lineRight;  // how far along the line
             offLine = -movedAhead * lineRight + movedRight * lineAhead;      // how far right of the line
-            double toGo = length - along;
-            if (toGo < 0.5) {
-                break;
+            double toGo = length - along;                                     // negative = went past
+            if (!easeIn && toGo < 1) {
+                break;  // at the corner: straight on to the next line, the wheels keep going
             }
-            if (along > furthest + 0.25) {
-                furthest = along;
+            if (easeIn && Math.hypot(toGo, offLine) < 0.5 && Math.abs(heading) < SETTLE_TWIST) {
+                if (settled.seconds() > 0.1) {
+                    break;  // on the spot and staying there
+                }
+            } else {
+                settled.reset();
+            }
+            if (along > furthest + 0.25 || Math.abs(toGo) < 1) {
+                furthest = Math.max(furthest, along);
                 stuck.reset();
             } else if (stuck.seconds() > 0.6) {
                 blocked = true;
                 break;
             }
-            if (Math.abs(heading) > MAX_TWIST) {
-                // Twisted too far: stop driving and turn back on the spot first, never both at once.
-                double turn = Range.clip(0.01 * heading, -0.6, 0.6);
-                setWheels(0, 0, Math.abs(turn) < 0.12 ? Math.copySign(0.12, turn) : turn);
-                stuck.reset();
-                show("straightening up");
-                continue;
+            double speed = DRIVE_POWER;
+            if (easeIn) {  // only onto a last spot in open field: power in step with what is left
+                speed = Range.clip(toGo / SLOW_ZONE, -1, 1) * DRIVE_POWER;  // backs up if it went past
+                if (Math.abs(toGo) > 0.5 && Math.abs(speed) < MIN_POWER) {
+                    speed = Math.copySign(MIN_POWER, toGo);
+                }
             }
-            double speed = DRIVE_POWER;  // always full speed
+            // The three parts, in field directions (ahead / right of the start spot) ...
             double fix = Range.clip(LINE_GAIN * offLine, -MAX_LINE_FIX, MAX_LINE_FIX);
-            double goAhead = lineAhead * speed + lineRight * fix;  // along the line, plus a nudge back to it
+            double goAhead = lineAhead * speed + lineRight * fix;  // along the line + back onto it
             double goRight = lineRight * speed - lineAhead * fix;
-            double h = Math.toRadians(heading);  // in the robot's own forward / right
+            double twist = heading;  // degrees, positive = turned too far left
+            // ... turned into the robot's own forward / right by its real heading, plus the turn back.
+            double h = Math.toRadians(heading);
             setWheels(goAhead * Math.cos(h) - goRight * Math.sin(h),
                       goAhead * Math.sin(h) + goRight * Math.cos(h),
-                      Range.clip(0.02 * heading, -0.25, 0.25));
+                      Range.clip(TWIST_GAIN * twist, -MAX_TWIST_FIX, MAX_TWIST_FIX));
             show(String.format("driving to %.0f ahead, %.0f right", ahead, right));
         }
-        setWheels(0, 0, 0);
         planAhead = blocked ? posAhead : ahead;
         planRight = blocked ? posRight : right;
+        return !blocked;
     }
 
     /**

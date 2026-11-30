@@ -1,10 +1,36 @@
 package org.firstinspires.ftc.teamcode;
 
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+
+import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.HardwareMap;
+
+import org.firstinspires.ftc.robotcore.external.function.Consumer;
+import org.firstinspires.ftc.robotcore.external.function.Continuation;
+import org.firstinspires.ftc.robotcore.external.stream.CameraStreamServer;
+import org.firstinspires.ftc.robotcore.external.stream.CameraStreamSource;
+
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.Closeable;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.lang.reflect.Field;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URL;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /*
  * goBILDA mecanum StarterBot (BIOBUZZ). Left stick drives and strafes, right stick turns.
@@ -26,6 +52,17 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
  *
  * To test one wheel at a time, use the "Robot Hardware Test" utility on the Driver Station.
  *
+ * Camera (the Limelight on the back). There are two ways to see what it sees:
+ *   1. On the Driver Hub, BEFORE pressing START: press INIT, open the menu (three dots, top
+ *      right) and choose Camera Stream. Tap the picture to get a new one. The Driver Station only
+ *      allows this before START, and the gamepads are off while the picture is open: choose
+ *      Camera Stream again to close it, then press START.
+ *   2. Live, WHILE DRIVING: join a laptop or phone to the robot's Wi-Fi (the network the Driver
+ *      Hub is on) and open  http://192.168.43.1:5800  in a browser. This is meant for practice:
+ *      check the event rules before putting a laptop on the robot's Wi-Fi at a competition.
+ * The "Camera" line on the screen says whether the picture is coming. With no camera, or with
+ * the camera unplugged, everything else works exactly as before.
+ *
  * Robot Configuration names:
  *   topleft, topright, bottomleft, bottomright   wheel motors, Control Hub motor ports 0-3
  *   leftfeeder                                   intake servo, Control Hub servo 0
@@ -33,6 +70,7 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
  *   turret                                       flywheel motor, Expansion Hub motor 1
  *   rightfeeder                                  intake servo, Expansion Hub servo 0
  *   servosiphon                                  siphon servo, Expansion Hub servo 1
+ *   limelight                                    camera, Control Hub USB 3.0 port (optional)
  */
 // The annotation is written out in full because this class is itself called TeleOp.
 @com.qualcomm.robotcore.eventloop.opmode.TeleOp(name = "TeleOp", group = "Robot")
@@ -68,6 +106,14 @@ public class TeleOp extends LinearOpMode {
     private static final double FLYWHEEL_D = 0.0;
     private static final double FLYWHEEL_F = 32767.0 / (FLYWHEEL_FREE_RPM * FLYWHEEL_TICKS_PER_REV / 60.0);
 
+    // Camera. See "Camera" in the comment at the top for how to look at the picture.
+    private static final String CAMERA_NAME = "limelight";  // its name in the Robot Configuration, as in Auto3 and Auto4
+    private static final int CAMERA_PIPELINE = 0;           // Limelight pipeline with the plain color picture (Auto4 sets it up); 1 is the gray AprilTag one
+    private static final int CAMERA_VIDEO_PORT = 5800;      // the Limelight sends its video from this port
+    private static final boolean LIVE_VIEW = true;          // false = no live video for a laptop or phone
+    private static final int LIVE_VIEW_PORT = 5800;         // the number after the colon in the browser address
+    private static final String ROBOT_ADDRESS = "192.168.43.1";  // the Control Hub on its own Wi-Fi
+
     @Override
     public void runOpMode() {
         DcMotor topLeft = hardwareMap.get(DcMotor.class, "topleft");
@@ -96,11 +142,19 @@ public class TeleOp extends LinearOpMode {
         flywheel.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         flywheel.setVelocityPIDFCoefficients(FLYWHEEL_P, FLYWHEEL_I, FLYWHEEL_D, FLYWHEEL_F);
 
-        telemetry.addLine("Ready. Feeders, intake and flywheel start when the match starts.");
-        telemetry.addLine("Hold R2 (right trigger) to run the siphon. Triangle / cross changes flywheel speed.");
-        telemetry.addLine("Jams: hold L2 to reverse the intake, hold R1 to reverse the siphon.");
-        telemetry.update();
-        waitForStart();
+        // Camera: starts fetching its picture in the background. Nothing here waits for the camera.
+        CameraView camera = new CameraView(hardwareMap);
+
+        // Wait for START. The screen is redrawn the whole time so the Camera line stays true.
+        while (opModeInInit()) {
+            telemetry.addLine("Ready. Feeders, intake and flywheel start when the match starts.");
+            telemetry.addLine("Hold R2 (right trigger) to run the siphon. Triangle / cross changes flywheel speed.");
+            telemetry.addLine("Jams: hold L2 to reverse the intake, hold R1 to reverse the siphon.");
+            telemetry.addData("Camera", camera.status());
+            telemetry.update();
+            sleep(50);
+        }
+        camera.matchStarted();
 
         // Everything that just spins for the whole match. The siphon is on R2, below.
         intake.setPower(INTAKE_POWER);
@@ -176,12 +230,291 @@ public class TeleOp extends LinearOpMode {
             telemetry.addData("Intake", intakeReversed ? "BACKWARD (L2 held)" : "forward  (hold L2 to reverse)");
             telemetry.addData("Flywheel", "%.0f RPM wanted, %.0f now   [triangle up, cross down, %.0f-%.0f]",
                     flywheelRpm, measuredRpm, FLYWHEEL_MIN_RPM, FLYWHEEL_MAX_RPM);
+            telemetry.addData("Camera", camera.status());
             telemetry.update();
         }
+        camera.stop();
     }
 
     /** One stick axis from both gamepads: whichever is pushed further wins. */
     private static double stick(float pad1, float pad2) {
         return Math.abs(pad1) >= Math.abs(pad2) ? pad1 : pad2;
+    }
+
+    /**
+     * The camera's picture, for people to look at. It does nothing with the picture itself.
+     *
+     * Before START it keeps fetching the Limelight's video (a stream of JPEG pictures on port 5800,
+     * read the same way as in Auto4) so the Driver Station's Camera Stream has a picture to show.
+     * For the whole OpMode it also runs the live view for a laptop or phone, see Relay below.
+     * Everything slow happens on background threads, so driving never waits for the camera.
+     */
+    private static class CameraView implements CameraStreamSource {
+        private final Limelight3A limelight;      // null = not in the Robot Configuration
+        private String videoUrl;                  // where the Limelight's video is
+        private Relay relay;                      // the live view; null = switched off
+        private volatile boolean reading;         // true before START: the picture is being fetched
+        private volatile byte[] newest;           // the newest picture, as a JPEG
+        private volatile long newestTime;         // when it came, in milliseconds
+
+        CameraView(HardwareMap hardwareMap) {
+            limelight = hardwareMap.tryGet(Limelight3A.class, CAMERA_NAME);
+            if (limelight == null) return;
+            String address = limelightAddress();
+            videoUrl = "http://" + address + ":" + CAMERA_VIDEO_PORT;
+            reading = true;
+            CameraStreamServer.getInstance().setSource(this);  // the SDK takes it away again when the OpMode ends
+            background("camera picture", this::read);
+            if (LIVE_VIEW) {
+                relay = new Relay(address, CAMERA_VIDEO_PORT, LIVE_VIEW_PORT);
+                relay.start();
+            }
+        }
+
+        /** Call at START. The Driver Station cannot show the picture any more, so stop fetching it. */
+        void matchStarted() {
+            reading = false;
+        }
+
+        /** Call when the OpMode ends. */
+        void stop() {
+            reading = false;
+            if (relay != null) relay.stop();
+        }
+
+        /** What the "Camera" line on the Driver Station screen says. */
+        String status() {
+            if (limelight == null) return "no \"" + CAMERA_NAME + "\" in the Robot Configuration";
+            String live = "";
+            if (relay != null && relay.isRunning()) {
+                live = "Live: http://" + ROBOT_ADDRESS + ":" + LIVE_VIEW_PORT + " on a laptop or phone on the robot's Wi-Fi, "
+                        + relay.viewers() + " watching" + (relay.problem().isEmpty() ? "" : " (" + relay.problem() + ")");
+            } else if (relay != null) {
+                live = "Live view is off: " + relay.problem();
+            }
+            if (!reading) return live.isEmpty() ? "the picture is only on this screen before START" : live;
+            boolean coming = System.currentTimeMillis() - newestTime < 2000;
+            return (coming ? "picture OK. Menu (three dots) -> Camera Stream shows it, tap it for a new one. "
+                    : "NO PICTURE yet. Is the Limelight plugged in? ") + live;
+        }
+
+        /** Runs in the background before START: keeps the newest picture of the Limelight's video. */
+        private void read() {
+            try {
+                limelight.pipelineSwitch(CAMERA_PIPELINE);
+            } catch (Exception e) {
+                // The picture then comes from whichever pipeline the Limelight is on.
+            }
+            while (reading) {
+                HttpURLConnection connection = null;
+                try {
+                    connection = (HttpURLConnection) new URL(videoUrl).openConnection();
+                    connection.setConnectTimeout(2000);
+                    connection.setReadTimeout(2000);
+                    InputStream in = new BufferedInputStream(connection.getInputStream());
+                    ByteArrayOutputStream picture = new ByteArrayOutputStream();
+                    boolean inPicture = false;
+                    int previous = -1;
+                    int b;
+                    while (reading && (b = in.read()) != -1) {
+                        if (!inPicture && previous == 0xFF && b == 0xD8) {  // a JPEG starts
+                            inPicture = true;
+                            picture.reset();
+                            picture.write(0xFF);
+                        }
+                        if (inPicture) {
+                            picture.write(b);
+                            if (previous == 0xFF && b == 0xD9) {  // and ends
+                                inPicture = false;
+                                newest = picture.toByteArray();
+                                newestTime = System.currentTimeMillis();
+                            } else if (picture.size() > 4000000) {  // far too big to be one picture: start over
+                                inPicture = false;
+                            }
+                        }
+                        previous = b;
+                    }
+                } catch (Exception e) {
+                    // Limelight not ready, or unplugged: try again below.
+                } finally {
+                    if (connection != null) connection.disconnect();
+                }
+                try {
+                    if (reading) Thread.sleep(500);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+        }
+
+        /** The Driver Station asks for a picture (Camera Stream was opened or tapped). */
+        @Override
+        public void getFrameBitmap(Continuation<? extends Consumer<Bitmap>> continuation) {
+            byte[] jpeg = newest;
+            Bitmap picture = jpeg == null ? null : BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+            if (picture == null) return;  // nothing to show yet: the Driver Station keeps what it has
+            continuation.dispatch(consumer -> consumer.accept(picture));
+        }
+
+        /** The Limelight's network address: the SDK keeps it inside, else the usual one. Same as in Auto4. */
+        private String limelightAddress() {
+            try {
+                Field field = Limelight3A.class.getDeclaredField("inetAddress");
+                field.setAccessible(true);
+                return ((InetAddress) field.get(limelight)).getHostAddress();
+            } catch (Exception e) {
+                return "172.29.0.1";
+            }
+        }
+    }
+
+    /**
+     * The live view. The Limelight is plugged into the Control Hub, so a laptop or phone on the
+     * robot's Wi-Fi cannot reach it directly. This listens on the Control Hub instead and passes
+     * everything on, both ways: a browser that opens http://192.168.43.1:5800 gets the Limelight's
+     * video. It costs nothing while nobody is watching.
+     */
+    private static class Relay {
+        private static final int MAX_VIEWERS = 3;  // more would only slow the Control Hub down
+
+        private final String cameraAddress;
+        private final int cameraPort;
+        private final int listenPort;
+        private final Set<Closeable> open = new HashSet<>();  // everything to close when the OpMode ends
+        private final AtomicInteger viewers = new AtomicInteger();
+        private volatile boolean running;
+        private volatile String problem = "";
+        private ServerSocket server;
+
+        Relay(String cameraAddress, int cameraPort, int listenPort) {
+            this.cameraAddress = cameraAddress;
+            this.cameraPort = cameraPort;
+            this.listenPort = listenPort;
+        }
+
+        /** Starts listening. Comes back at once; the work is done on background threads. */
+        synchronized void start() {
+            if (running) return;
+            try {
+                server = new ServerSocket();
+                server.setReuseAddress(true);
+                server.bind(new InetSocketAddress(listenPort));
+                running = true;
+                problem = "";
+            } catch (Exception e) {
+                problem = "cannot open port " + listenPort + " (" + e.getMessage() + ")";
+                close(server);
+                return;
+            }
+            ServerSocket listening = server;
+            background("camera live view", () -> {
+                while (running) {
+                    try {
+                        serve(listening.accept());
+                    } catch (Exception e) {
+                        if (running) problem = "stopped listening (" + e.getMessage() + ")";
+                        return;
+                    }
+                }
+            });
+        }
+
+        /** Stops listening and hangs up on everybody who is watching. */
+        void stop() {
+            running = false;
+            Closeable[] all;
+            synchronized (this) {
+                close(server);
+                all = open.toArray(new Closeable[0]);
+                open.clear();
+            }
+            for (Closeable c : all) close(c);
+        }
+
+        boolean isRunning() {
+            return running;
+        }
+
+        int viewers() {
+            return viewers.get();
+        }
+
+        String problem() {
+            return problem;
+        }
+
+        /** One viewer: connect to the camera, then copy both ways until either side hangs up. */
+        private void serve(Socket viewer) {
+            if (viewers.get() >= MAX_VIEWERS || !remember(viewer)) {
+                close(viewer);
+                return;
+            }
+            viewers.incrementAndGet();
+            background("camera viewer", () -> {
+                Socket camera = new Socket();
+                try {
+                    if (!remember(camera)) return;
+                    camera.connect(new InetSocketAddress(cameraAddress, cameraPort), 2000);
+                    camera.setTcpNoDelay(true);
+                    viewer.setTcpNoDelay(true);
+                    problem = "";
+                    background("camera viewer asks", () -> copy(viewer, camera));  // what the browser asks for
+                    copy(camera, viewer);                                           // the pictures coming back
+                } catch (Exception e) {
+                    problem = "the camera did not answer (" + e.getMessage() + ")";
+                } finally {
+                    forget(camera);
+                    forget(viewer);
+                    viewers.decrementAndGet();
+                }
+            });
+        }
+
+        /** Copies everything from one to the other, then closes both. */
+        private void copy(Socket from, Socket to) {
+            byte[] buffer = new byte[16 * 1024];
+            try {
+                InputStream in = from.getInputStream();
+                OutputStream out = to.getOutputStream();
+                int n;
+                while ((n = in.read(buffer)) > 0) {
+                    out.write(buffer, 0, n);
+                    out.flush();
+                }
+            } catch (Exception e) {
+                // Normal: somebody closed the page, or the OpMode ended.
+            } finally {
+                close(from);
+                close(to);
+            }
+        }
+
+        private synchronized boolean remember(Closeable c) {
+            if (!running) return false;
+            open.add(c);
+            return true;
+        }
+
+        private void forget(Closeable c) {
+            synchronized (this) {
+                open.remove(c);
+            }
+            close(c);
+        }
+
+        private static void close(Closeable c) {
+            try {
+                if (c != null) c.close();
+            } catch (Exception e) {
+                // nothing useful to do
+            }
+        }
+    }
+
+    /** Runs something on its own thread, one that never keeps the app alive. */
+    private static void background(String name, Runnable work) {
+        Thread thread = new Thread(work, name);
+        thread.setDaemon(true);
+        thread.start();
     }
 }

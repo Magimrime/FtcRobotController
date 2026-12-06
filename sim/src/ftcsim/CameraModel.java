@@ -204,7 +204,8 @@ public class CameraModel {
         String type = applied[active];
         if (type.equals("pipe_fiducial")) {
             for (TagSeen o : observe(s.camHfov, s.camVfov, Math.max(1, downscale()), s.camMinPx, s.camGoodPx)) {
-                Pose3D pose = new Pose3D(new Position(DistanceUnit.METER, o.x * 0.0254, o.y * 0.0254, o.z * 0.0254, (long) (t * 1e9)),
+                double k = s.cam3d ? 0.0254 : 0;  // 3D off: the Limelight sends an all-zero pose
+                Pose3D pose = new Pose3D(new Position(DistanceUnit.METER, o.x * k, o.y * k, o.z * k, (long) (t * 1e9)),
                         new YawPitchRollAngles(AngleUnit.DEGREES, 0, 0, 0, (long) (t * 1e9)));
                 tags.add(new LLResultTypes.FiducialResult(o.id, pose, o.ax, -o.ay, o.sizePx * o.sizePx * o.cosO / (640 * 480) * 100, o.u, o.v));
                 tagsFound++;

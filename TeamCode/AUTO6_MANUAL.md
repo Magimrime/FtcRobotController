@@ -1,5 +1,31 @@
 # Auto6 Limelight: operation manual
 
+## Quick start (1 minute)
+
+For a driver who has never run it. The same steps are on the one-page card below: share the image
+[`AUTO6_QUICK_CARD.png`](AUTO6_QUICK_CARD.png) with the drive team.
+
+![Auto6 driver card](AUTO6_QUICK_CARD.png)
+
+1. **Place the robot** on one of the 4 start tiles (map on the card): **intake flat against the wall**, camera and launcher **facing our HIVE**, launcher **pointed straight back**, **4 POLLEN** loaded.
+2. **INIT**: Driver Hub ▸ AUTONOMOUS ▸ **Auto6 Limelight** ▸ **INIT**. Hands off the robot for 1 second.
+3. **Pick** on either gamepad:
+   * **CIRCLE** = RED, **TRIANGLE** = BLUE
+   * **dpad down** = NEAR-WALL spot (red C1, blue D6), **dpad up** = FAR-WALL spot (red C6, blue D1)
+   * **SQUARE** = which CELL is up: CAMERA (the camera decides) → NEAR → FAR
+4. **Check** the Driver Hub screen:
+   * The top line, e.g. `>> RED | NEAR-WALL SPOT C1 | NEAR CELL UP <<`, and the map under it match the field.
+   * **Camera** starts with **OK**. A WARNING: check the alliance and the tile.
+   * **Up** says **CAN'T TELL** or the wrong CELL: press **SQUARE** until it shows the CELL that is really up.
+   * **Odometry** says **PINPOINT READY** (WHEELS also works, just less exact).
+5. **START**, hands off. **STOP** stops it at any time. TeleOp is selected for you afterwards.
+
+Everything below is detail: setup, what the robot does, and what each message means.
+
+---
+
+## What Auto6 is
+
 OpMode on the Driver Hub: **Auto6 Limelight** (AUTONOMOUS list). Code: `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Auto6.java`.
 
 Auto6 is Auto5 (the run-tested camera auto) with three changes:

@@ -32,7 +32,7 @@ import java.util.List;
  * Robot Configuration names:
  *   topleft, topright, bottomleft, bottomright   wheel motors, Control Hub motor ports 0-3
  *   mainmotorintake                              intake motor, Expansion Hub motor 0
- *   turret                                       flywheel motor, Expansion Hub motor 1
+ *   flywheel  (older configurations: turret)     flywheel motor, either name works
  *   leftfeeder                                   intake servo, Control Hub servo 0
  *   rightfeeder                                  intake servo, Expansion Hub servo 0
  *   servosiphon                                  siphon servo, Expansion Hub servo 1
@@ -83,7 +83,11 @@ public class RobotHardwareTest extends LinearOpMode {
         DcMotor bottomLeft = hardwareMap.get(DcMotor.class, "bottomleft");
         DcMotor bottomRight = hardwareMap.get(DcMotor.class, "bottomright");
         DcMotor intake = hardwareMap.get(DcMotor.class, "mainmotorintake");
-        DcMotor flywheel = hardwareMap.get(DcMotor.class, "turret");
+        // "flywheel" in biobuzz.xml, "turret" in the older configuration: either works.
+        DcMotor flywheel = hardwareMap.tryGet(DcMotor.class, "flywheel");
+        if (flywheel == null) {
+            flywheel = hardwareMap.get(DcMotor.class, "turret");
+        }
         CRServo leftFeeder = hardwareMap.get(CRServo.class, "leftfeeder");
         CRServo rightFeeder = hardwareMap.get(CRServo.class, "rightfeeder");
         CRServo siphon = hardwareMap.get(CRServo.class, "servosiphon");
@@ -107,7 +111,7 @@ public class RobotHardwareTest extends LinearOpMode {
                 new Check("Left feeder  (leftfeeder)", "pulls a ball IN", leftFeeder),
                 new Check("Right feeder (rightfeeder)", "pulls a ball IN", rightFeeder),
                 new Check("Siphon (servosiphon)", "turns the carousel TOWARD the flywheel", siphon),
-                new Check("Flywheel (turret)", "spins so a ball would launch OUT", flywheel));
+                new Check("Flywheel (flywheel / turret)", "spins so a ball would launch OUT", flywheel));
 
         telemetry.addLine("Prop the robot up so the wheels are off the ground, then press START.");
         telemetry.addLine();

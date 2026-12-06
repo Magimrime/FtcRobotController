@@ -35,7 +35,7 @@ One match. It prints the result and the timeline, and writes `sim\results\single
 .\sim\run-sim.ps1 run opmode=Auto3 path=red up=far
 ```
 
-Suites: `all` (default), `auto4`, `auto3`, `stress`, `misses` (balls that don't go in, a HIVE that
+Suites: `all` (default), `auto4`, `auto5`, `auto6`, `auto3`, `pinpoint` (Auto6), `stress`, `misses` (balls that don't go in, a HIVE that
 doesn't tip), `quick`. `seeds=5` runs more random robots per
 setup. Any setting below can be added to `run` or `matrix` as `name=value` and then applies to
 every match (e.g. `matrix suite=auto4 strafeEff=0.8`).
@@ -49,6 +49,23 @@ results a second at decimation 2, 1.5 s to start streaming, and a slower Control
 finder runs. Auto5 writes its own run log as on the robot; the simulator keeps it as
 `runs/<name>.robotlog.csv` (same columns as `/sdcard/FIRST/data/auto5-log-N.csv`, so the same plotting
 works). Auto5 matches run one at a time for that, so a full matrix takes about 40 s.
+
+## Auto6 (Limelight + Pinpoint)
+
+Auto6 runs with the Limelight fake (as Auto4) and a fake goBILDA Pinpoint (`sim/sdk/.../gobilda`,
+`sim/src/ftcsim/SimPinpoint.java`): two pods that roll with the real robot, their own noise, scale and
+offsets, and the Pinpoint's own IMU with a slow drift. Its run log is `runs/<name>.robotlog.csv`
+(`auto6-log-N.csv` on the robot). `suite=auto6` runs the normal matrix for Auto6; `suite=pinpoint` runs
+13 Pinpoint faults on two setups (no Pinpoint in the config, a pod backward, a dead pod, pod offsets not
+measured, the wrong POD_KIND, a Pinpoint that stops answering for a while or for good, one jumped
+reading, a drifting Pinpoint IMU, a Limelight pipeline without 3D).
+
+Pinpoint settings: `pinpoint=0` (not in the config) · `podXOff podYOff` (mm, the real pod offsets;
+Auto6's constants are what the code thinks) · `podScale` (1.5 = pods count 1.5 x the distance: wrong
+POD_KIND) · `podNoise` · `podFlipX podFlipY` (that pod counts backward) · `podDeadX podDeadY` ·
+`pinImuDrift pinImuScale` · `pinCalTime` · `pinFailAt pinFailLen pinFailKind` (stops answering at that
+second, for that long; no length = for good) · `pinJumpAt pinJumpIn` (one reading off by that many
+inches) · `cam3d=0` (tags come without a 3D pose).
 
 ## HIVE geometry (`hive=`)
 

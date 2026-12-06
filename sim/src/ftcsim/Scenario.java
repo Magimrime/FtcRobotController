@@ -146,6 +146,7 @@ public class Scenario implements Cloneable {
     public double camMinPx = 7, camGoodPx = 13; // tag's short side in pixels (after downscale): never / always found
     public double camMaxAngle = 80, camGoodAngle = 70;  // degrees off straight-on: never / always found
     public double camPDetect = 0.98;
+    public boolean cam3d = true;                // false = 3D turned off in the tag pipeline: tags come with angles only (pose all 0)
     // the USB webcam (Auto5: Logitech C270 "Webcam 1", same TRUE mount as cam*; the Control Hub finds the tags)
     public boolean webcam = true;               // "Webcam 1" in the configuration (camera=false removes it too)
     public double webHfov = 45.2, webVfov = 34.7;  // C270: 55 deg diagonal at 640 x 480
@@ -153,6 +154,21 @@ public class Scenario implements Cloneable {
     public double webOpenTime = 1.5;            // seconds from build() to STREAMING
     public double webProcMs1 = 85, webProcMs2 = 45, webProcMs3 = 32;  // GUESS: ms the Control Hub needs per picture at decimation 1 / 2 / 3
     public double webCpuSlow = 1.3;             // the Control Hub's loop is this much slower while the tag finder runs
+
+    // ---------------------------------------------------------------- goBILDA Pinpoint (Auto6; TRUE pods and its IMU)
+    public boolean pinpoint = true;             // "pinpoint" in the configuration (only Auto6 asks for it)
+    public double costPinpointRead = 0.0025;    // s: one I2C bulk read of the Pinpoint (update())
+    public double pinCalTime = 0.25;            // s the Pinpoint calibrates its IMU after resetPosAndIMU (status CALIBRATING)
+    public double podXOff = 0, podYOff = 0;     // mm, TRUE pod offsets (forward pod: left +; sideways pod: front +). Code: 0
+    public double podScale = 1.0;               // TRUE inches per inch the Pinpoint reports (1.5 or 0.667 = wrong POD_KIND)
+    public double podNoise = 0.002;             // fraction of each pod's travel, random
+    public boolean podFlipX = false, podFlipY = false;  // a pod counts the wrong way (code's direction wrong)
+    public boolean podDeadX = false, podDeadY = false;  // a pod not touching the floor: counts nothing
+    public double pinImuDrift = 0.004;          // deg/s drift of the Pinpoint's own IMU
+    public double pinImuScale = 0.0005;         // fraction of turn it reads too much
+    public double pinFailAt = -1, pinFailLen = 1e9;  // match second the Pinpoint stops answering (status pinFailKind), for this long
+    public String pinFailKind = "FAULT_BAD_READ";
+    public double pinJumpAt = -1, pinJumpIn = 30;    // match second of ONE garbage reading this many inches off
 
     // ---------------------------------------------------------------- knocks
     public double bumpAt = -1, bumpX = 0, bumpY = 0, bumpH = 0;  // match second, "our side" inches / degrees

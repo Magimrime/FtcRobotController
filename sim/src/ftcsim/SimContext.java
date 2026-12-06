@@ -86,6 +86,7 @@ public class SimContext {
     public SimIMU imu;
     public Limelight3A limelight;
     public SimVisionPortal portal;  // set when the OpMode builds a VisionPortal
+    public SimPinpoint pinpoint;    // the goBILDA Pinpoint (Auto6), null if not in the configuration
 
     public SimContext(Scenario scenario) {
         this.scenario = scenario;
@@ -168,6 +169,7 @@ public class SimContext {
             boolean wasStarted = isStarted();
             world.step(step, t);
             t += step;
+            if (pinpoint != null) pinpoint.step(step);
             if (!wasStarted && isStarted()) {
                 initScreen = new ArrayList<>(telemetry.lastFrame());
                 event("START");
@@ -203,7 +205,7 @@ public class SimContext {
     private void planPresses() {
         List<String> list = new ArrayList<>();
         String op = scenario.opmode;
-        if (op.equals("Auto4") || op.equals("Auto5")) {
+        if (op.equals("Auto4") || op.equals("Auto5") || op.equals("Auto6")) {
             if (scenario.blue()) list.add("y");
             if (scenario.start.equals("far")) list.add("dpad_up");
             if (scenario.pick.equals("near")) list.add("x");
@@ -247,14 +249,17 @@ public class SimContext {
             config.put("rightfeeder", new String[] {"servo", "EH", "0"});
             config.put("servosiphon", new String[] {"servo", "EH", "1"});
             config.put("turret", new String[] {"motor", "CH", "0"});
+            config.put("turretspinner", new String[] {"motor", "CH", "1"});  // the turret (Auto6 holds it still; nobody else asks)
             config.put("bottomleft", new String[] {"motor", "CH", "2"});
             config.put("bottomright", new String[] {"motor", "CH", "3"});
             config.put("leftfeeder", new String[] {"servo", "CH", "0"});
             config.put("imu", new String[] {"imu", "CH", "0"});
+            if (s.pinpoint) config.put("pinpoint", new String[] {"pinpoint", "CH", "1"});
             if (s.camera) config.put("limelight", new String[] {"limelight", "", ""});
             if (s.camera && s.webcam) config.put("Webcam 1", new String[] {"webcam", "", ""});
         } else {
             config = readConfig(s.config);
+            if (!s.pinpoint) config.values().removeIf(v -> v[0].equals("pinpoint"));
             if (!s.camera) {
                 config.remove("limelight");
                 config.values().removeIf(v -> v[0].equals("webcam"));
@@ -308,6 +313,10 @@ public class SimContext {
                 case "webcam":
                     hardwareMap.put(name, new SimWebcam(name));
                     break;
+                case "pinpoint":
+                    pinpoint = new SimPinpoint(this);
+                    hardwareMap.put(name, new com.qualcomm.hardware.gobilda.GoBildaPinpointDriver(pinpoint));
+                    break;
                 default:
                     break;
             }
@@ -340,6 +349,8 @@ public class SimContext {
                     out.put(name, new String[] {"servo", hub, port == null ? "0" : port});
                 } else if (tag.contains("Imu") || tag.contains("IMU")) {
                     out.put(name, new String[] {"imu", hub, "0"});
+                } else if (tag.contains("Pinpoint")) {
+                    out.put(name, new String[] {"pinpoint", hub, port == null ? "0" : port});
                 } else if (tag.equals("Webcam")) {
                     out.put(name, new String[] {"webcam", "", ""});
                 } else if (tag.equals("EthernetDevice")) {

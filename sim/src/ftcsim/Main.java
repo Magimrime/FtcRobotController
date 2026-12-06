@@ -20,7 +20,7 @@ import java.util.concurrent.Future;
 /**
  * BIOBUZZ AUTO simulator.
  *   run    [key=value ...]               one match, detailed log + picture
- *   matrix [suite=all|auto4|auto3|stress|quick] [seeds=3] [threads=N] [key=value ...]
+ *   matrix [suite=all|auto4|auto5|auto6|auto3|pinpoint|stress|quick] [seeds=3] [threads=N] [key=value ...]
  * Results go to sim/results/.
  */
 public class Main {
@@ -68,7 +68,7 @@ public class Main {
     static void usage() {
         System.out.println("BIOBUZZ AUTO simulator: runs the real TeamCode OpMode against a simulated robot and field.\n"
                 + "  run    [key=value ...]        one match. e.g. run opmode=Auto4 alliance=blue start=far up=far noise=harsh seed=4\n"
-                + "  matrix [suite=all|auto4|auto3|stress|quick] [seeds=3] [threads=N] [key=value ...]\n"
+                + "  matrix [suite=all|auto4|auto5|auto6|auto3|pinpoint|stress|quick] [seeds=3] [threads=N] [key=value ...]\n"
                 + "Settings: see sim/README.md (any Scenario field, e.g. strafeEff=0.8 camDropRate=0.2 partnerTip=5).");
     }
 
@@ -92,8 +92,9 @@ public class Main {
     static List<Map<String, String>> suite(String name, int seeds) {
         List<Map<String, String>> out = new ArrayList<>();
         boolean all = name.equals("all");
-        // Auto4 (Limelight) and Auto5 (webcam) share the picks and the brain, so they get the same matches
-        for (String op : new String[] {"Auto4", "Auto5"}) {
+        // Auto4 (Limelight), Auto5 (webcam) and Auto6 (Limelight + Pinpoint) share the picks and the brain,
+        // so they get the same matches
+        for (String op : new String[] {"Auto4", "Auto5", "Auto6"}) {
         boolean exact = name.equals(op.toLowerCase(Locale.US));
         if (!exact && !hasOpMode(op)) continue;
         boolean mine = all || exact;
@@ -154,6 +155,33 @@ public class Main {
                 Map<String, String> m = sc("opmode", op, "noise", "none", "seed", "1", "name", op + "-stress-" + st[0]);
                 for (int i = 1; i + 1 < st.length; i += 2) m.put(st[i], st[i + 1]);
                 out.add(m);
+            }
+        }
+        if (op.equals("Auto6") && (mine || name.equals("stress") || name.equals("pinpoint"))) {
+            // Auto6's goBILDA Pinpoint going wrong, and the Limelight without 3D: each on two setups, typical noise
+            String[][] pin = {
+                    {"no-pinpoint", "pinpoint", "false"},
+                    {"pod-x-backward", "podFlipX", "true"},
+                    {"pod-y-backward", "podFlipY", "true"},
+                    {"pod-x-dead", "podDeadX", "true"},
+                    {"pod-y-dead", "podDeadY", "true"},
+                    {"pod-offsets-unmeasured", "podXOff", "-90", "podYOff", "-120"},
+                    {"wrong-pod-kind-long", "podScale", "0.667"},
+                    {"wrong-pod-kind-short", "podScale", "1.5"},
+                    {"pinpoint-out-8s-to-11s", "pinFailAt", "8", "pinFailLen", "3"},
+                    {"pinpoint-dies-at-8s", "pinFailAt", "8"},
+                    {"pinpoint-one-bad-reading", "pinJumpAt", "10"},
+                    {"pinpoint-imu-drift-0.1deg-per-s", "pinImuDrift", "0.1"},
+                    {"limelight-3d-off", "cam3d", "false"},
+            };
+            String[][] setups = {{"red", "near", "near"}, {"blue", "far", "far"}};
+            for (String[] st : pin) {
+                for (String[] su : setups) {
+                    Map<String, String> m = sc("opmode", op, "alliance", su[0], "start", su[1], "up", su[2], "noise", "typical", "seed", "1",
+                            "name", op + "-pin-" + st[0] + "-" + su[0] + "-" + su[1] + "-up" + su[2]);
+                    for (int i = 1; i + 1 < st.length; i += 2) m.put(st[i], st[i + 1]);
+                    out.add(m);
+                }
             }
         }
         if (name.equals("brutal") || name.equals(op.toLowerCase(Locale.US) + "-brutal")) {

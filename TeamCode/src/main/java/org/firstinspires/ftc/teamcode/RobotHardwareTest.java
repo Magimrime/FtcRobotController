@@ -48,8 +48,9 @@ public class RobotHardwareTest extends LinearOpMode {
     private static final DcMotorSimple.Direction BOTTOM_LEFT = DcMotorSimple.Direction.REVERSE;
     private static final DcMotorSimple.Direction BOTTOM_RIGHT = DcMotorSimple.Direction.REVERSE;
     private static final DcMotorSimple.Direction INTAKE = DcMotorSimple.Direction.FORWARD;
-    private static final DcMotorSimple.Direction LEFT_FEEDER = DcMotorSimple.Direction.FORWARD;
-    private static final DcMotorSimple.Direction RIGHT_FEEDER = DcMotorSimple.Direction.REVERSE;
+    // Feeders flipped 2026-12-05, same as TeleOp: both turned the wrong way once in continuous mode.
+    private static final DcMotorSimple.Direction LEFT_FEEDER = DcMotorSimple.Direction.REVERSE;
+    private static final DcMotorSimple.Direction RIGHT_FEEDER = DcMotorSimple.Direction.FORWARD;
     private static final DcMotorSimple.Direction SIPHON = DcMotorSimple.Direction.REVERSE;
     private static final DcMotorSimple.Direction FLYWHEEL = DcMotorSimple.Direction.FORWARD;
 

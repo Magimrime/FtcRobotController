@@ -40,6 +40,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * for the whole match. The siphon only turns while R2 (the right trigger) is held, so balls go
  * into the flywheel when the driver asks, not all the time.
  *
+ * Feeder direction: press L1 (left bumper) to make both feeders turn the other way, press it
+ * again to go back. It stays that way until you press L1 again.
+ *
  * Clearing jams, both spring back to normal as soon as you let go:
  *   hold L2 (left trigger)    intake motor and both feeders run backward
  *   hold R1 (right bumper)    siphon runs backward (wins over R2 if both are held)
@@ -83,6 +86,12 @@ public class TeleOp extends LinearOpMode {
     private static final DcMotorSimple.Direction TOP_RIGHT = DcMotorSimple.Direction.FORWARD;
     private static final DcMotorSimple.Direction BOTTOM_LEFT = DcMotorSimple.Direction.REVERSE;
     private static final DcMotorSimple.Direction BOTTOM_RIGHT = DcMotorSimple.Direction.REVERSE;
+
+    // Feeder directions. 2026-12-05: once the feeder servos were set to continuous mode, both
+    // turned the wrong way, so both were flipped (left was FORWARD, right was REVERSE).
+    // L1 flips them both while driving, see below.
+    private static final DcMotorSimple.Direction LEFT_FEEDER = DcMotorSimple.Direction.REVERSE;
+    private static final DcMotorSimple.Direction RIGHT_FEEDER = DcMotorSimple.Direction.FORWARD;
 
     // How hard things spin, 0 to 1.
     private static final double INTAKE_POWER = 1.0;
@@ -139,7 +148,8 @@ public class TeleOp extends LinearOpMode {
         for (DcMotor wheel : new DcMotor[] {topLeft, topRight, bottomLeft, bottomRight}) {
             wheel.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);  // stop quickly when released
         }
-        rightFeeder.setDirection(DcMotorSimple.Direction.REVERSE);  // the two feeders face each other
+        leftFeeder.setDirection(LEFT_FEEDER);
+        rightFeeder.setDirection(RIGHT_FEEDER);
         String feederPorts = "left: " + port(leftFeeder) + "   right: " + port(rightFeeder);
         siphon.setDirection(DcMotorSimple.Direction.REVERSE);       // goBILDA's windmill direction
 
@@ -156,7 +166,7 @@ public class TeleOp extends LinearOpMode {
         while (opModeInInit()) {
             telemetry.addLine("Ready. Feeders, intake and flywheel start when the match starts.");
             telemetry.addLine("Hold R2 (right trigger) to run the siphon. Triangle / cross changes flywheel speed.");
-            telemetry.addLine("Jams: hold L2 to reverse the intake, hold R1 to reverse the siphon.");
+            telemetry.addLine("L1 flips the feeders' direction. Jams: hold L2 to reverse the intake, hold R1 to reverse the siphon.");
             telemetry.addData("Feeders", "plugged in at  %s", feederPorts);
             telemetry.addData("Camera", camera.status());
             telemetry.update();
@@ -169,6 +179,7 @@ public class TeleOp extends LinearOpMode {
         leftFeeder.setPower(INTAKE_POWER);
         rightFeeder.setPower(INTAKE_POWER);
         boolean intakeReversed = false;
+        boolean feedersFlipped = false;  // true after L1: both feeders turn the other way
         double flywheelRpm = FLYWHEEL_START_RPM;
         flywheel.setVelocity(flywheelRpm * FLYWHEEL_TICKS_PER_REV / 60.0);
 
@@ -194,14 +205,21 @@ public class TeleOp extends LinearOpMode {
             boolean siphonReversed = gamepad1.right_bumper || gamepad2.right_bumper;
             siphon.setPower(siphonReversed ? -SIPHON_POWER : siphonOn ? SIPHON_POWER : 0.0);
 
+            // Feeder direction: each press of L1 (left bumper) on either gamepad flips both feeders.
+            // The single | is on purpose so both gamepads get their press cleared.
+            if (gamepad1.leftBumperWasPressed() | gamepad2.leftBumperWasPressed()) {
+                feedersFlipped = !feedersFlipped;
+            }
+
             // Intake and both feeders: backward while L2 is held on either gamepad, forward otherwise.
             // Sent every loop, like the siphon, so if a hub blinks out for a moment they start
             // again by themselves instead of staying off for the rest of the match.
             intakeReversed = gamepad1.left_trigger > REVERSE_TRIGGER || gamepad2.left_trigger > REVERSE_TRIGGER;
             double intakePower = intakeReversed ? -INTAKE_POWER : INTAKE_POWER;
+            double feederPower = feedersFlipped ? -intakePower : intakePower;
             intake.setPower(intakePower);
-            leftFeeder.setPower(intakePower);
-            rightFeeder.setPower(intakePower);
+            leftFeeder.setPower(feederPower);
+            rightFeeder.setPower(feederPower);
 
             // Whichever gamepad is pushed further drives. Stick Y reads negative when pushed forward.
             double forward = -stick(gamepad1.left_stick_y, gamepad2.left_stick_y);
@@ -234,7 +252,8 @@ public class TeleOp extends LinearOpMode {
             telemetry.addData("Wheels", "FL %.2f  FR %.2f  BL %.2f  BR %.2f", fl, fr, bl, br);
             telemetry.addData("Siphon", siphonReversed ? "BACKWARD (R1 held)" : siphonOn ? "ON (R2 held)" : "off  (hold R2, R1 reverses)");
             telemetry.addData("Intake", intakeReversed ? "BACKWARD (L2 held)" : "forward  (hold L2 to reverse)");
-            telemetry.addData("Feeders", "power %+.1f sent to both   (%s)", intakePower, feederPorts);
+            telemetry.addData("Feeders", "%s   power %+.1f   (%s)",
+                    feedersFlipped ? "FLIPPED (L1 again = normal)" : "normal  (L1 flips)", feederPower, feederPorts);
             telemetry.addData("Flywheel", "%.0f RPM wanted, %.0f now   [triangle up, cross down, %.0f-%.0f]",
                     flywheelRpm, measuredRpm, FLYWHEEL_MIN_RPM, FLYWHEEL_MAX_RPM);
             telemetry.addData("Camera", camera.status());

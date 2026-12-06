@@ -70,11 +70,11 @@ import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
  * CELL is up now, from the spot right behind it. At the end it parks in the LOADING ZONE if there
  * is time, or at least backs off the wall (LEAVE).
  *
- * BEFORE START (INIT), with either gamepad:
- *   B / Y          alliance: B = RED, Y = BLUE
- *   dpad down      start on the NEAR-WALL spot (red C1, blue D6): Auto3's start
- *   dpad up        start on the FAR-WALL spot  (red C6, blue D1)
- *   X              which CELL is up: CAMERA (the camera decides) -> NEAR -> FAR -> CAMERA ...
+ * BEFORE START (INIT), with either gamepad (REV gamepad symbols; an Xbox-style pad has B / Y / X there):
+ *   CIRCLE / TRIANGLE  alliance: CIRCLE = RED, TRIANGLE = BLUE
+ *   dpad down          start on the NEAR-WALL spot (red C1, blue D6): Auto3's start
+ *   dpad up            start on the FAR-WALL spot  (red C6, blue D1)
+ *   SQUARE             which CELL is up: CAMERA (the camera decides) -> NEAR -> FAR -> CAMERA ...
  * The screen shows the picks in big letters and draws the field the way the audience sees it,
  * with the robot, both HIVEs and the route it will drive. Check it against the real field.
  * Nothing pressed: RED, NEAR WALL, CAMERA.
@@ -396,7 +396,7 @@ public class Auto6 extends LinearOpMode {
 
     static final int NEAR = 0, FAR = 1, SIDE = 2;                    // start spots / where the robot is
     static final int UP_NEAR = 0, UP_FAR = 1, UP_UNKNOWN = 2;        // which CELL is up
-    static final int PICK_CAMERA = 0, PICK_NEAR = 1, PICK_FAR = 2;   // the X pick
+    static final int PICK_CAMERA = 0, PICK_NEAR = 1, PICK_FAR = 2;   // the SQUARE pick
     static final String[] SPOT_NAMES = {"NEAR-WALL SPOT", "FAR-WALL SPOT", "SIDE-WALL SPOT"};
     static final String[] UP_NAMES = {"NEAR CELL UP", "FAR CELL UP", "CAN'T TELL"};
 
@@ -554,7 +554,7 @@ public class Auto6 extends LinearOpMode {
         crossedSinceShot = false;
         tips = 0;
         upBelief = startUp();
-        upFrom = upPick != PICK_CAMERA ? "driver's X pick"
+        upFrom = upPick != PICK_CAMERA ? "driver's SQUARE pick"
                 : cameraUp != UP_UNKNOWN && CAMERA_DECIDES ? "camera in INIT" : "normal setup (camera can't tell)";
 
         // ------------------------------------------------------------ THE PLAN: decide, do, repeat
@@ -645,7 +645,7 @@ public class Auto6 extends LinearOpMode {
         return AUTO_SECONDS - match.seconds();
     }
 
-    /** Which CELL it assumes is up at START: the driver's X pick, else the camera's, else the normal setup. */
+    /** Which CELL it assumes is up at START: the driver's SQUARE pick, else the camera's, else the normal setup. */
     int startUp() {
         if (upPick == PICK_NEAR) return UP_NEAR;
         if (upPick == PICK_FAR) return UP_FAR;
@@ -2705,14 +2705,14 @@ public class Auto6 extends LinearOpMode {
 
     // ================================================================ THE PICKS
 
-    /** INIT: B / Y alliance, dpad down / up start spot, X which CELL is up. Either gamepad. */
+    /** INIT: CIRCLE (b) / TRIANGLE (y) alliance, dpad down / up start spot, SQUARE (x) which CELL is up. Either gamepad. */
     void readPicks() {
         boolean moved = false;
-        if (gamepad1.bWasPressed() | gamepad2.bWasPressed()) { blue = false; moved = true; }  // single | so both are read
-        if (gamepad1.yWasPressed() | gamepad2.yWasPressed()) { blue = true; moved = true; }
+        if (gamepad1.bWasPressed() | gamepad2.bWasPressed()) { blue = false; moved = true; }  // b = CIRCLE. Single | so both are read
+        if (gamepad1.yWasPressed() | gamepad2.yWasPressed()) { blue = true; moved = true; }  // y = TRIANGLE
         if (gamepad1.dpadDownWasPressed() | gamepad2.dpadDownWasPressed()) { startSpot = NEAR; moved = true; }
         if (gamepad1.dpadUpWasPressed() | gamepad2.dpadUpWasPressed()) { startSpot = FAR; moved = true; }
-        if (gamepad1.xWasPressed() | gamepad2.xWasPressed()) { upPick = (upPick + 1) % 3; }
+        if (gamepad1.xWasPressed() | gamepad2.xWasPressed()) { upPick = (upPick + 1) % 3; }  // x = SQUARE
         if (moved) {
             startOdometry(spotPose(startSpot));  // the robot is on the new spot now
         }
@@ -2733,15 +2733,15 @@ public class Auto6 extends LinearOpMode {
     void showInit() {
         String alliance = blue ? "BLUE" : "RED";
         int up = startUp();
-        String upWhy = upPick == PICK_NEAR || upPick == PICK_FAR ? "driver's pick (X)"
+        String upWhy = upPick == PICK_NEAR || upPick == PICK_FAR ? "driver's pick (SQUARE)"
                 : !CAMERA_DECIDES ? "CAMERA_DECIDES is off: normal setup"
                 : cameraUp != UP_UNKNOWN ? "the camera sees it" : "camera can't tell: normal setup";
         List<PlanStep> plan = planFor(startSpot, up);
         telemetry.addLine("######## AUTO6 LIMELIGHT + PINPOINT ########");
         telemetry.addLine(String.format(">> %s  |  %s %s  |  %s <<", alliance, SPOT_NAMES[startSpot], tile(blue, startSpot), UP_NAMES[up]));
         showMap(plan, up);  // right under the picks: the first thing to check
-        telemetry.addLine("   B red / Y blue    dpad: down NEAR spot, up FAR spot");
-        telemetry.addLine("   X up CELL: " + (upPick == PICK_CAMERA ? "[CAMERA] near  far" : upPick == PICK_NEAR ? " camera [NEAR] far" : " camera  near [FAR]")
+        telemetry.addLine("   CIRCLE red / TRIANGLE blue    dpad: down NEAR spot, up FAR spot");
+        telemetry.addLine("   SQUARE up CELL: " + (upPick == PICK_CAMERA ? "[CAMERA] near  far" : upPick == PICK_NEAR ? " camera [NEAR] far" : " camera  near [FAR]")
                 + "   (" + upWhy + ")");
         telemetry.addLine("CHECK: robot on tile " + tile(blue, startSpot) + ", front on " + wallName(blue, startSpot)
                 + ", back to the " + alliance + " HIVE");

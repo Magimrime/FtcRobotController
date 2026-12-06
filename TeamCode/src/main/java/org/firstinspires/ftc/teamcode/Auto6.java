@@ -2736,14 +2736,15 @@ public class Auto6 extends LinearOpMode {
         String upWhy = upPick == PICK_NEAR || upPick == PICK_FAR ? "driver's pick (X)"
                 : !CAMERA_DECIDES ? "CAMERA_DECIDES is off: normal setup"
                 : cameraUp != UP_UNKNOWN ? "the camera sees it" : "camera can't tell: normal setup";
+        List<PlanStep> plan = planFor(startSpot, up);
         telemetry.addLine("######## AUTO6 LIMELIGHT + PINPOINT ########");
         telemetry.addLine(String.format(">> %s  |  %s %s  |  %s <<", alliance, SPOT_NAMES[startSpot], tile(blue, startSpot), UP_NAMES[up]));
+        showMap(plan, up);  // right under the picks: the first thing to check
         telemetry.addLine("   B red / Y blue    dpad: down NEAR spot, up FAR spot");
         telemetry.addLine("   X up CELL: " + (upPick == PICK_CAMERA ? "[CAMERA] near  far" : upPick == PICK_NEAR ? " camera [NEAR] far" : " camera  near [FAR]")
                 + "   (" + upWhy + ")");
         telemetry.addLine("CHECK: robot on tile " + tile(blue, startSpot) + ", front on " + wallName(blue, startSpot)
                 + ", back to the " + alliance + " HIVE");
-        List<PlanStep> plan = planFor(startSpot, up);
         StringBuilder words = new StringBuilder();
         double total = 0;
         for (PlanStep s : plan) {
@@ -2767,7 +2768,6 @@ public class Auto6 extends LinearOpMode {
         if (!imuNote.isEmpty()) {
             telemetry.addData("IMU", imuNote);
         }
-        showMap(plan, up);
         telemetry.addData("Heading", "%+5.1f deg (start %.0f)   hub tilt %+.0f %+.0f (flat floor: 0 0)", wrapDegrees(heading),
                 spotPose(startSpot)[2], hubPitch, hubRoll);
         telemetry.update();
@@ -2776,13 +2776,13 @@ public class Auto6 extends LinearOpMode {
     void show(String now) {
         telemetry.addLine(String.format(">> %s  |  started %s %s  |  up pick %s  |  %.1f s left <<", blue ? "BLUE" : "RED",
                 SPOT_NAMES[startSpot], tile(blue, startSpot), upPick == PICK_NEAR ? "NEAR" : upPick == PICK_FAR ? "FAR" : "CAMERA", timeLeft()));
+        showMap(null, upBelief);
         telemetry.addData("Step", doing);
         telemetry.addData("Doing", now);
         telemetry.addData("Thinks", "%s (%s), holds %d, TIPS so far %d", UP_NAMES[upBelief], upFrom, held, tips);
         for (String n : lookNotes) {
             telemetry.addLine("  " + n);
         }
-        showMap(null, upBelief);
         for (String s : stepsDone) {
             telemetry.addLine("  " + s);
         }

@@ -33,8 +33,12 @@ import java.util.Set;
  * Turret test. The robot does not drive: this uses only the flywheel, the turret spinner and the camera.
  * Either gamepad works, and both motors stop the moment you let go.
  *
- *   R2 (right trigger)    flywheel, held: spins at the RPM for the distance to the CELL, from
- *                         RPM_TABLE (camera distance -> RPM). No distance yet: DEFAULT_RPM.
+ *   R2 (right trigger)    flywheel FORWARD, held: spins at the flywheel RPM, 6000 from START.
+ *   L2 (left trigger)     flywheel BACKWARD, held: the same RPM the other way.
+ *                         Going straight from one way to the other, it first slows down below
+ *                         REVERSE_BELOW_RPM, so the motor is never slammed into reverse at full speed.
+ *   dpad right / left     flywheel RPM up / down by RPM_STEP (MIN_RPM to MAX_RPM = 6000)
+ *   dpad down             R2 RPM from the camera distance (RPM_TABLE) on / off. OFF from START.
  *   L1 / R1 (bumpers)     turn the turret one way / the other, slowly
  *   AUTO-AIM              ON from START, no button needed: whenever the camera sees the picked tag
  *                         group, the turret spins toward it until it points at the middle of the
@@ -43,7 +47,8 @@ import java.util.Set;
  *
  * ALLIANCE: this OpMode only locks onto RED tags (30-37). If both CELLS of that HIVE are in
  * view, it takes the one closest to where the turret already points. The other alliance's tags are
- * ignored. TestTurretBlue ("testturretblue") is the same OpMode for BLUE.
+ * ignored. TestTurretBlue ("testturretblue") aims the same way at BLUE, but still has the older
+ * flywheel controls (R2 only, camera table always on).
  *
  * CAMERA STREAM: on the Driver Hub, after INIT, menu (three dots) > Camera Stream, tap for each new
  * picture. It is the Limelight's own picture: found tags get a green box with their number.
@@ -83,7 +88,11 @@ public class TestTurretRed extends LinearOpMode {
             {75, 3500},
             {90, 3800},
     };
-    private static final double DEFAULT_RPM = 6000;        // R2 before the camera has measured a distance
+    private static final double DEFAULT_RPM = 6000;        // flywheel RPM at START, both ways (R2 and L2)
+    private static final double MAX_RPM = 6000;            // the goBILDA 6000 RPM motor's top speed with no load
+    private static final double MIN_RPM = 500;
+    private static final double RPM_STEP = 250;            // each press of dpad right / left
+    private static final double REVERSE_BELOW_RPM = 500;   // switching ways: let go of power until slower than this
     private static final double FLYWHEEL_TICKS_PER_REV = 28; // goBILDA 5202 motor encoder, as in Auto3
     private static final double TURRET_SPINNER_POWER = 0.3;  // while L1 or R1 is held; low on purpose
 
@@ -147,8 +156,9 @@ public class TestTurretRed extends LinearOpMode {
 
         while (!isStarted() && !isStopRequested()) {
             telemetry.addLine("Turret test. Both motors stop when you let go.");
-            telemetry.addLine("R2: flywheel at the table RPM.  L1 / R1: turn the turret.  AUTO-AIM is on (dpad up: off/on).");
-                        telemetry.addData("Aim at", ALLIANCE);
+            telemetry.addLine(String.format("R2: flywheel forward, L2: backward, at %.0f RPM (dpad right / left: up / down).", DEFAULT_RPM));
+            telemetry.addLine("dpad down: RPM from the camera distance on/off (off).  L1 / R1: turn the turret.  AUTO-AIM is on (dpad up: off/on).");
+            telemetry.addData("Aim at", ALLIANCE);
             telemetry.addData("Camera", cameraSetup);
             telemetry.addLine(picture == null ? "" : "Camera Stream: menu > Camera Stream (tap for a new picture)");
             telemetry.addData("flywheel", "%s   (plan: Control Hub motor 0)", flywheelPort);
@@ -165,6 +175,9 @@ public class TestTurretRed extends LinearOpMode {
         String tagsLine = "";
         boolean autoOn = true;        // dpad up switches it
         boolean dpadUpWas = false;
+        double setRpm = DEFAULT_RPM;  // dpad right / left change it
+        boolean useTable = false;     // dpad down switches it: R2 RPM from the camera distance
+        boolean dpadRightWas = false, dpadLeftWas = false, dpadDownWas = false;
         double lastManualPower = 0, lastManualError = Double.NaN, dirEvidence = 0;
 
         while (opModeIsActive()) {
@@ -192,9 +205,31 @@ public class TestTurretRed extends LinearOpMode {
                 aimLine = limelight == null ? "no camera" : "no " + ALLIANCE + " tags in view";
             }
 
-            // ---- Flywheel: R2 on either gamepad, whichever is squeezed further. Let go and it is 0.
-            double targetRpm = Double.isNaN(distance) ? DEFAULT_RPM : rpmFor(distance);
-            boolean shooting = Math.max(gamepad1.right_trigger, gamepad2.right_trigger) > 0.2;
+            // ---- Flywheel RPM: dpad right / left change it, dpad down picks the camera table for R2.
+            boolean dpadRight = gamepad1.dpad_right || gamepad2.dpad_right;
+            boolean dpadLeft = gamepad1.dpad_left || gamepad2.dpad_left;
+            boolean dpadDown = gamepad1.dpad_down || gamepad2.dpad_down;
+            if (dpadRight && !dpadRightWas) {
+                setRpm = Math.min(MAX_RPM, setRpm + RPM_STEP);
+            }
+            if (dpadLeft && !dpadLeftWas) {
+                setRpm = Math.max(MIN_RPM, setRpm - RPM_STEP);
+            }
+            if (dpadDown && !dpadDownWas) {
+                useTable = !useTable;
+            }
+            dpadRightWas = dpadRight;
+            dpadLeftWas = dpadLeft;
+            dpadDownWas = dpadDown;
+            boolean fromTable = useTable && !Double.isNaN(distance);
+            double forwardRpm = fromTable ? Math.min(MAX_RPM, rpmFor(distance)) : setRpm;
+
+            // ---- Flywheel way: R2 forward, L2 backward, on either gamepad. Squeezed further wins.
+            double r2 = Math.max(gamepad1.right_trigger, gamepad2.right_trigger);
+            double l2 = Math.max(gamepad1.left_trigger, gamepad2.left_trigger);
+            int way = Math.max(r2, l2) <= 0.2 ? 0 : r2 >= l2 ? 1 : -1;  // +1 forward, -1 backward, 0 off
+            double targetRpm = way < 0 ? setRpm : forwardRpm;  // backward never uses the camera table
+            double rpm = flywheel.getVelocity() * 60 / FLYWHEEL_TICKS_PER_REV;  // + forward, - backward
 
             // ---- Turret: L1 / R1 first, then auto-aim.
             boolean l1 = gamepad1.left_bumper || gamepad2.left_bumper;
@@ -233,10 +268,16 @@ public class TestTurretRed extends LinearOpMode {
             }
 
             // Sent every loop, so letting go stops the motor at once.
-            if (shooting) {
-                flywheel.setVelocity(targetRpm * FLYWHEEL_TICKS_PER_REV / 60);
-            } else {
+            String flywheelState;
+            if (way == 0) {
                 flywheel.setPower(0);  // let go: coast down
+                flywheelState = "off";
+            } else if (rpm * way < -REVERSE_BELOW_RPM) {
+                flywheel.setPower(0);  // still spinning the other way: slow down first, then turn around
+                flywheelState = (way > 0 ? "R2" : "L2") + " held, slowing down before turning the other way";
+            } else {
+                flywheel.setVelocity(way * targetRpm * FLYWHEEL_TICKS_PER_REV / 60);
+                flywheelState = way > 0 ? "R2 held, FORWARD" : "L2 held, BACKWARD";
             }
             turretSpinner.setPower(turretPower);
 
@@ -249,11 +290,15 @@ public class TestTurretRed extends LinearOpMode {
             telemetry.addData("Tags (id tx)", tagsLine);
             telemetry.addData("Groups seen", "RED SCORING %d   RED AUDIENCE %d   BLUE AUDIENCE %d   BLUE SCORING %d   (of 4 tags)",
                     groupTags[0], groupTags[1], groupTags[2], groupTags[3]);
-            double rpm = flywheel.getVelocity() * 60 / FLYWHEEL_TICKS_PER_REV;
-            telemetry.addData("Distance", Double.isNaN(distance) ? "not measured yet (R2 uses DEFAULT_RPM)"
-                    : String.format("%.0f in. from the camera to the CELL's tags", distance));
-            telemetry.addData("flywheel", "%s   %s   target %.0f RPM   now %.0f RPM",
-                    flywheelPort, shooting ? "R2 held" : "off", targetRpm, rpm);
+            telemetry.addData("Distance", Double.isNaN(distance) ? "not measured yet"
+                    : String.format("%.0f in. from the camera to the CELL's tags (table: %.0f RPM)", distance, rpmFor(distance)));
+            telemetry.addData("flywheel", "%s   %s", flywheelPort, flywheelState);
+            telemetry.addData("flywheel RPM", "target %.0f (%s)   now %+.0f",
+                    targetRpm, way >= 0 && fromTable ? "camera table, dpad down: off" : "dpad right / left"
+                            + (useTable && way >= 0 ? ", table waits for a distance" : ""), rpm);
+            if (way != 0 && targetRpm > 0.9 * MAX_RPM) {
+                telemetry.addLine("6000 RPM is this motor's top speed with nothing on it: a little lower with the flywheel on is normal.");
+            }
             telemetry.addData("turretspinner", "%s   power %+.2f   by %s", turretPort, turretPower, turretBy);
             telemetry.addData("Turret encoder", "%d ticks (stays 0 = no encoder cable)", turretSpinner.getCurrentPosition());
             telemetry.addData("Direction check", Math.abs(dirEvidence) < 2

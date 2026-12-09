@@ -304,7 +304,65 @@ public class Main {
                 }
             }
         }
-        if (mine || name.equals("misses")) {
+        if (name.equals(op.toLowerCase(Locale.US) + "-explore")) {
+            // every start case x driver pick x noise, plus one problem at a time on every start case (camera / right pick, no noise);
+            // names: <op>-x-<situation>-<alliance>-<start>-up<up>-pick<pick>-<noise>-s<seed> (the replay page's pickers read them)
+            String[][] sits = {
+                    {"normal"},
+                    {"notip1", "noTip", "1"},
+                    {"nevertip", "noTip", "1,2,3,4"},
+                    {"miss2", "missBalls", "1,2"},
+                    {"intake2", "missPickups", "1,2"},
+                    {"partner0", "partnerTip", "0"},
+                    {"partner12", "partnerTip", "12"},
+                    {"nocam", "camera", "false"},
+                    {"nopin", "pinpoint", "false"},
+            };
+            for (String[] sit : sits) {
+                boolean normal = sit[0].equals("normal");
+                for (String alliance : new String[] {"red", "blue"}) {
+                    for (String start : new String[] {"near", "far"}) {
+                        for (String up : new String[] {"near", "far"}) {
+                            for (String pick : new String[] {"camera", "near", "far"}) {
+                                if (!normal && !pick.equals("camera") && !pick.equals(up)) continue;  // problems: camera and the right pick only
+                                List<String[]> noises = new ArrayList<>();
+                                noises.add(new String[] {"none", "1"});
+                                if (normal) {
+                                    for (String nz : new String[] {"typical", "harsh"}) {
+                                        for (int seed = 1; seed <= 3; seed++) noises.add(new String[] {nz, String.valueOf(seed)});
+                                    }
+                                }
+                                for (String[] nz : noises) {
+                                    Map<String, String> m = sc("opmode", op, "alliance", alliance, "start", start, "up", up, "pick", pick,
+                                            "noise", nz[0], "seed", nz[1], "initTime", "5",
+                                            "name", op + "-x-" + sit[0] + "-" + alliance + "-" + start + "-up" + up + "-pick" + pick + "-" + nz[0] + "-s" + nz[1]);
+                                    for (int i = 1; i + 1 < sit.length; i += 2) m.put(sit[i], sit[i + 1]);
+                                    out.add(m);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (name.equals(op.toLowerCase(Locale.US) + "-routes")) {
+            // every start case with every driver pick, perfect robot: the planned route of each case
+            for (String alliance : new String[] {"red", "blue"}) {
+                for (String start : new String[] {"near", "far"}) {
+                    for (String up : new String[] {"near", "far"}) {
+                        for (String pick : new String[] {"camera", "near", "far"}) {
+                            out.add(sc("opmode", op, "alliance", alliance, "start", start, "up", up, "pick", pick, "noise", "none", "seed", "1",
+                                    "name", op + "-route-" + alliance + "-" + start + "-up" + up + "-pick" + pick));
+                        }
+                    }
+                }
+            }
+            // an alliance partner tips our HIVE: the route changes
+            out.add(sc("opmode", op, "noise", "none", "seed", "1", "partnerTip", "0", "name", op + "-stress-partner-tips-before-first-look"));
+            out.add(sc("opmode", op, "noise", "none", "seed", "1", "partnerTip", "12", "name", op + "-stress-partner-tips-at-12s"));
+            out.add(sc("opmode", op, "noise", "none", "seed", "1", "start", "far", "up", "far", "partnerTip", "12", "name", op + "-stress-far-start-partner-tips-at-12s"));
+        }
+        if (mine || name.equals("misses") || name.equals(op.toLowerCase(Locale.US) + "-routes")) {
             // balls that don't go in, and a HIVE that doesn't tip; perfect robot otherwise (red)
             String[][] cases = {
                     {"near-2-of-4-miss-in-volley-1", "missBalls", "1,2"},

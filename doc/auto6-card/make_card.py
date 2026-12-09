@@ -199,14 +199,15 @@ HTML = f"""<!DOCTYPE html>
 <span class="dim"> +WALL OPPOSITE AUDIENCE--+</span>
 <span class="dim">R|        ddddhhhh        |B</span>
 <span class="dim">R|        UUUUhhhh        |B</span>   <span class="dim">&lt;- B: map: robot where it really is?</span>
-<span class="dim">R|.G....... v             |B</span>
+<span class="dim">R| G       .v             |B</span>
 <span class="dim"> +--------AUDIENCE--------+</span>
+SHOOT: it sees 3 of the near CELL's 4 tags: <span class="hl">it will shoot</span>    <span class="dim">&lt;- C</span>
 Camera : <span class="hl">OK</span>: RED AUDIENCE straight behind ...         <span class="dim">&lt;- C</span>
 Up : near 3 tags 30.6 in. up | ... -&gt; <span class="hl">NEAR CELL UP</span>    <span class="dim">&lt;- D</span>
 Odometry : <span class="hl">PINPOINT READY</span>, 1491 readings a second       <span class="dim">&lt;- E</span></div>
     <div class="checks">
       <b>A, B</b><span>Alliance, tile and robot on the map match the field. If not: fix with CIRCLE / TRIANGLE / dpad.</span>
-      <b>C</b><span>Camera line starts with <b>OK</b>. A <b>WARNING</b>: check the alliance and the tile.</span>
+      <b>C</b><span>SHOOT says <b>it will shoot</b>, Camera starts with <b>OK</b>. <b>!! NO tag</b>: it will NOT shoot a CELL it can't see: turn the robot's back to the CELL that is up. A <b>WARNING</b>: check the alliance and the tile.</span>
       <b>D</b><span>Says <b>CAN'T TELL</b> or the wrong CELL: press <b>SQUARE</b> until it shows the CELL that is really up.</span>
       <b>E</b><span>Should say <b>PINPOINT READY</b>. (WHEELS also works, just less exact.)</span>
     </div>

@@ -16,6 +16,7 @@ For a driver who has never run it. The same steps are on the one-page card below
 4. **Check** the Driver Hub screen:
    * The top line, e.g. `>> RED | NEAR-WALL SPOT C1 | NEAR CELL UP <<`, and the map under it match the field.
    * **Camera** starts with **OK**. A WARNING: check the alliance and the tile.
+   * The **SHOOT** line says `it will shoot from here`. `!! NO tag ...`: the camera does not see the CELL behind the robot, and **it will not shoot at a CELL it cannot see**.
    * **Up** says **CAN'T TELL** or the wrong CELL: press **SQUARE** until it shows the CELL that is really up.
    * **Odometry** says **PINPOINT READY** (WHEELS also works, just less exact).
 5. **START**, hands off. **STOP** stops it at any time. TeleOp is selected for you afterwards.
@@ -28,14 +29,17 @@ Everything below is detail: setup, what the robot does, and what each message me
 
 OpMode on the Driver Hub: **Auto6 Limelight** (AUTONOMOUS list). Code: `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Auto6.java`.
 
-Auto6 is Auto5 (the run-tested camera auto) with four changes:
+Auto6 is Auto5 (the run-tested camera auto) with six changes:
 
 1. It uses the **Limelight 3A** to see the HIVE, instead of the webcam.
 2. The **turret does not move**. `turretspinner` is held still with the brake on. If the robot has to aim, it turns its whole body.
 3. The **goBILDA Pinpoint** tracks where the robot is. If the Pinpoint is missing or acts up, the drive-wheel encoders and the Control Hub IMU take over, as in Auto5.
 4. **It lines up by the IMU, not by the camera** (changed 2026-12-08, after it kept realigning a robot that was already lined up). The camera only says **which CELL is up** and whether the HIVE tipped. It never turns, slides or moves the robot.
    * The **first volley** is shot from exactly where the drive team put the robot: no push into the wall, no turn, no slide, no looking around.
-   * **Every later volley** is shot pressed flat on a wall, straight behind the CELL. The robot turns only if the IMU heading says the launcher points more than 4 degrees off the CELL.
+   * **Every later volley** is shot pressed flat on a wall, straight behind the CELL. The robot turns only if the IMU heading says the launcher points more than 5 degrees off the CELL.
+5. **It keeps as far from everything as it can** (changed 2026-12-08: avoid the FLOWERS and the centre, never drive in the lanes along the walls). Every wall has a FLOWER, so every wall counts as 7 in. thicker than it is. The routes run down the **middle of the second lanes**: 27 in. from our alliance wall, 30 in. from the near wall and from the far wall, with 11 to 14 in. free on each side of the robot. It never slides along a wall. It goes to a wall only straight on, at a shooting spot or the GARDEN corner, and it turns around in the lane corner by our alliance wall, the roomiest place on our side.
+   * Odometry keeps it on the route: every move is planned from where the robot really is, and every wall it presses puts its position **and its heading** right again.
+6. **No tag, no shot** (changed 2026-12-08): it shoots only when the camera, in the look just before the volley, sees at least one tag of the CELL it is shooting at. With the Limelight unplugged or covered, Auto6 does not shoot at all.
 
 In AUTO only TIPS score, 20 points each. So the robot shoots only at the CELL that points up, looks again to see if the HIVE tipped, collects the GARDEN, shoots the CELL that is up then, and parks in the LOADING ZONE if there is time, otherwise backs off the wall (LEAVE).
 
@@ -57,7 +61,7 @@ Auto6 looks up these names. They must match exactly, in lowercase.
 | `servosiphon` | siphon CR servo | yes |
 | `flywheel` (or the older name `turret`) | flywheel motor | yes |
 | `imu` | Control Hub IMU | recommended (backup heading) |
-| `limelight` | Limelight 3A (Scan finds it as an Ethernet Device) | recommended (without it the robot runs the route blind) |
+| `limelight` | Limelight 3A (Scan finds it as an Ethernet Device) | **needed to shoot**: without it the robot shoots nothing and only parks |
 | `pinpoint` | I2C device, type **goBILDA Pinpoint Odometry Computer**, on the I2C port its cable plugs into | recommended (without it the robot uses the wheels, as Auto5) |
 | `turretspinner` | turret motor | optional (if it is there, Auto6 brakes it and keeps it still) |
 
@@ -95,7 +99,7 @@ Auto6 checks the pods against the wheels while it drives. If a pod counts backwa
 * [ ] Battery charged.
 * [ ] **Turret centered**: point the launcher straight back, the way the camera looks. Auto6 never turns it.
 * [ ] **4 POLLEN loaded.** Auto6 starts with 4 and cannot sense them.
-* [ ] Limelight cable in, light on.
+* [ ] Limelight cable in, light on. Without the camera it does not shoot.
 * [ ] Place the robot on its start spot: **front (intake) pressed FLAT against the wall**, back (camera and launcher) facing our HIVE, square to the wall, **launcher pointing at the CELL**.
 * [ ] **This placement IS the aim.** The first volley goes from exactly there, and the heading at START is what the IMU counts from for the rest of AUTO. 2 degrees crooked is about 2 in. off at the CELL and about 4 in. sideways by the far wall.
 
@@ -138,18 +142,18 @@ Example: red alliance, near-wall spot, near CELL up.
 ######## AUTO6 LIMELIGHT + PINPOINT ########
 >> RED  |  NEAR-WALL SPOT C1  |  NEAR CELL UP <<
  +WALL OPPOSITE AUDIENCE--+
-R|         .F             |B
-R|  L.......              |B
-R|         .              |B
-R|         ..             |B
+R|          F             |B
 R|          .             |B
-R|        ddddhhhh        |B
-R|        UUUUhhhh        |B
-R|          .             |B
-R|          .             |B
+R|    .......             |B
+R|L   .                   |B
+R|    .                   |B
+R|    .   ddddhhhh        |B
+R|    .   UUUUhhhh        |B
+R|    .                   |B
+R|    .                   |B
 R|   ........             |B
-R| ...      .             |B
-R|.G....... v             |B
+R| ....    ..             |B
+R| G       .v             |B
  +--------AUDIENCE--------+
 R red wall  B blue wall  RED = us   N F start spots
 ^ robot (points where the intake faces)  U/d our CELL up/down
@@ -158,7 +162,8 @@ h their HIVE  G GARDEN  L park  . route
    SQUARE up CELL: [CAMERA] near  far   (the camera sees it)
 CHECK: robot on tile C1, front FLAT on the AUDIENCE wall, back to the RED HIVE
        launcher pointing at the CELL: the first shots go from exactly here, no aiming
-PLAN: shoot near > GARDEN > cross > shoot far > park (about 25.7 s)
+PLAN: shoot near > GARDEN > cross > shoot far > LEAVE (about 29.0 s)
+SHOOT: it sees 3 of the near CELL's 4 tags: it will shoot from here
 Camera : OK: RED AUDIENCE straight behind, 53 in.: matches RED, NEAR-WALL SPOT
 Limelight : connected, 46 pictures a second
 Camera setup : slot 1 is AprilTags, tag size 82.55 mm: OK (nothing written)
@@ -172,13 +177,14 @@ Heading : -90.0 deg (start 270)   hub tilt +0 +0 (flat floor: 0 0)
 Check from top to bottom:
 
 1. **`>>` line**: alliance, start spot and tile, and the CELL it thinks is up. These must match the field.
-2. **Map**: the whole field as the audience sees it (audience at the bottom, red wall on the left). `v ^ < >` is the robot, `U` / `d` our CELL up / down, `h` their HIVE, `G` GARDEN, `L` park, `.` the route it will drive. Check it against the real field.
+2. **Map**: the whole field as the audience sees it (audience at the bottom, red wall on the left). `v ^ < >` is the robot, `U` / `d` our CELL up / down, `h` their HIVE, `G` GARDEN, `L` the LOADING ZONE, `.` the route it will drive: down the middle of the lanes, away from the walls and the HIVE. Check it against the real field.
 3. **CHECK**: where the robot must stand and point. Compare with the robot: it shoots the first volley from exactly there.
 4. **PLAN**: the steps and the time they should take.
-5. **Camera**: should start with **OK**. A **WARNING** means check the alliance and the spot (section 6).
-6. **Odometry**: should say **PINPOINT READY**.
-7. **Turret**: should say **OFF: held still**.
-8. **Heading** and **hub tilt**: on a flat floor the tilt is `+0 +0`.
+5. **SHOOT**: `it sees N of the ... CELL's 4 tags: it will shoot from here`. `!! NO tag ... in view` means it will not shoot from this spot: normal when that CELL is down (it goes to the other one); if that CELL is up, turn the robot's back to it. `!! NO LIMELIGHT` / `no pictures` means it will not shoot at all.
+6. **Camera**: should start with **OK**. A **WARNING** means check the alliance and the spot (section 6).
+7. **Odometry**: should say **PINPOINT READY**.
+8. **Turret**: should say **OFF: held still**.
+9. **Heading** and **hub tilt**: on a flat floor the tilt is `+0 +0`.
 
 Changing the alliance or the spot resets the robot's position to that spot, so you can pick in any order.
 
@@ -190,19 +196,24 @@ The plan depends on the start spot and which CELL is up. Times are estimates.
 
 | Start spot | CELL up | Plan |
 |---|---|---|
-| NEAR-WALL | near | shoot near > GARDEN > cross > shoot far > park (25.7 s) |
-| NEAR-WALL | far | cross > shoot far > park (13.6 s) |
-| FAR-WALL | far | shoot far > cross + GARDEN > shoot near > LEAVE (25.7 s) |
-| FAR-WALL | near | cross > shoot near > GARDEN > cross > shoot far > LEAVE (28.2 s) |
+| NEAR-WALL | near | shoot near > GARDEN > cross > shoot far > LEAVE (29.0 s) |
+| NEAR-WALL | far | cross > shoot far > park (16.3 s) |
+| FAR-WALL | far | shoot far > cross + GARDEN > shoot near > LEAVE (25.9 s) |
+| FAR-WALL | near | cross > shoot near > GARDEN > park (28.1 s) |
+
+The drives take longer than before 2026-12-08 because they go down the middle of the lanes, not along the walls: GARDEN and back about 10 s, a crossing about 8.5 s (simulator times; the real ones are in the run log).
 
 During the run:
 
 * **First volley: no movement at all before it.** The robot shoots from where it was placed.
-* **Later volleys:** it drives into the wall straight behind the CELL and shoots from there, flat on the wall. Back from the GARDEN it now returns to straight behind the near CELL (before, it stopped 7 in. short and turned about 8 degrees to aim). It turns before a shot only if the IMU heading says the launcher is more than 4 degrees off (`AIM_CLOSE`).
+* **The routes:** off the wall straight into the lane, down the middle of the lanes (27 in. from our alliance wall, 30 in. from the near / far wall), straight lines only. Never along a wall, never under the HIVE. A crossing turns around in the lane corner by our alliance wall.
+* **Before it first drives off** from the start spot it pushes into the start wall for half a second, to sit flat on it: that is the heading it steers by all the way. (Never before the first volley.)
+* **Later volleys:** from the lane it drives straight into the wall behind the CELL and shoots from there, flat on the wall. Near wall: 57 in. from our alliance wall, straight behind the CELL. Far wall: 61 in., because that wall's FLOWER is on the alliance-wall side of the spot (`FAR_SHOT_X`). It turns before a shot only if the IMU heading says the launcher is more than 5 degrees off (`AIM_CLOSE`).
+* **No tag, no shot:** if the look before a volley shows no tag of the CELL behind the robot (after a second look), it does not shoot there. It crosses to the other CELL once and tries there. No tag there either, or no pictures from the camera: it shoots nothing more and parks.
 * The camera never moves the robot: no aim turn from the tags, no slide along the wall, no turning to search for tags, no correction of the position or the heading.
 * Before each volley the camera checks that the CELL behind is up. **If it is down, the robot does not shoot.** It crosses to the other CELL instead (and back again at most once).
 * After a volley it looks again to see if the HIVE tipped. If it did, the other CELL is up and the robot goes there next. If it did not, it shoots the same CELL again after the GARDEN.
-* The camera changes the plan only when two looks agree. If the camera gets no pictures, the robot follows the plan and assumes each volley tipped the HIVE.
+* The camera changes the plan only when two looks agree. If the tip check gets no answer, the robot assumes the volley tipped the HIVE.
 * **Clock rule**: before each step it checks that the step still fits in the 30 s. If not, it skips to the end and parks or does LEAVE. A last volley is still shot with about 4 s left; its tip check is then skipped.
 * It never drives past the midline (G402): its edge stays about 1.5 in. short of it.
 * When AUTO ends, the Driver Hub selects **TeleOp** by itself.
@@ -230,7 +241,12 @@ Top to bottom:
 
 | Line | Message | What to do |
 |---|---|---|
-| Camera | `NO PICTURES from the Limelight yet` | Check its cable and power. Wait a few seconds after INIT. Without pictures it runs blind. |
+| Camera | `NO PICTURES from the Limelight yet` | Check its cable and power. Wait a few seconds after INIT. Without pictures it does not shoot. |
+| SHOOT | `!! NO tag of the near/far CELL in view: it will NOT shoot from here` | Normal if that CELL is down: it goes to the other CELL. If that CELL is up: turn the robot so its back (camera) faces the CELL, and check that nothing covers the Limelight. |
+| SHOOT | `!! NO LIMELIGHT` / `!! no pictures from the camera yet` | Cable, power, `limelight` in the configuration. Until it has pictures it will not shoot at all. |
+| AUTO | `NO tag of the ... CELL in view ...: NO SHOT` | The camera did not see the CELL it was about to shoot at. Check the camera's mount and tilt, and where the robot stood. |
+| AUTO | `stopped N in. short of the wall` | Something was between the robot and the wall (a FLOWER, a robot). It kept its position as it was. |
+| AUTO | `flat on the wall: heading put right by N deg` | Normal: pressed on a wall, the heading is corrected. Often more than 3 deg = the robot was placed crooked at the start. |
 | Camera | `the Limelight is NOT on slot 1` | Set the Limelight to pipeline 1 (AprilTags) on its web page. |
 | Camera | `no HIVE tags in view` | Normal on some spots when the CELL behind is down. Check that the robot faces our HIVE, and set SQUARE by hand. |
 | Camera | `WARNING: it sees mostly the BLUE/RED HIVE. Is RED/BLUE right?` | Check the alliance (CIRCLE / TRIANGLE). It can also show when the CELL behind is down; if the alliance is right, set SQUARE by hand. |
@@ -275,16 +291,22 @@ The `odometry` column says PINPOINT or WHEELS for each row. Look for `PINPOINT O
 | `CAMERA_DECIDES` | true | false = the camera only reports on the screen and never changes the plan |
 | `TRUST_START` | true | true = the first volley is shot exactly as placed (no wall push, turn, slide or search). false = Auto5's way: push into the start wall first, then aim |
 | `CAMERA_AIMS` | false | false = aim by the IMU + odometry. true = Auto5's way: the camera's tags turn the robot |
-| `AIM_CLOSE` | 4 deg | launcher within this of the CELL = lined up, no turn |
+| `AIM_CLOSE` | 5 deg | launcher within this of the CELL = lined up, no turn |
+| `SHOOT_NEEDS_TAG` | true | true = no shot unless the camera sees a tag of the CELL it shoots at. false = as before: without tags it shoots by the plan |
 | `CAMERA_TURNS` | true | false = never turn before a shot at all, whatever the IMU says |
-| `GARDEN_RETURN_X` | 57 (= `SHOT_X`) | where it comes back to along the near wall after the GARDEN. 57 = straight behind the CELL, no turn. 52 = shorter trip, then an 8 degree turn |
+| `GARDEN_RETURN_X` | 57 (= `SHOT_X`) | where it goes into the near wall after the GARDEN. 57 = straight behind the CELL, no turn. 52 = shorter trip, then an 8 degree turn |
+| `FAR_SHOT_X` | 61 | where it goes into the FAR wall, inches from our alliance wall. Between that wall's FLOWER and the midline there are only about 20 in. for the 17 in. robot. **Measure:** from our alliance wall to the FLOWER's edge on the midline side, add 9.5. Never more than 62 |
+| `WALL_KEEP` | 7 in. (guess) | how far a FLOWER reaches into the field: every wall counts as this much thicker. Bigger = the lanes move further from the walls |
+| `FLOWERS` | far wall, 44.5 to 51.5 in. from our alliance wall (not measured) | FLOWERS it knows the place of |
+| `HIVE_BOX` | 47.27 to 96.73 across, 52.53 to 91.47 along (not measured) | the HIVE frame it drives round. The lanes are halfway between it and the walls |
+| `WALL_FIXES_HEADING` | true | pressed flat on a wall, the heading is put right (up to 6 deg). false = the IMU's heading is never corrected |
 | `SCAN_WHEN_NO_TAGS` | false | true = Auto5's way: no tags in view, it backs off the wall and turns up to 30 degrees each way to find them |
 | `CAMERA_FIXES_HEADING`, `CAMERA_FIXES_X` | false, false | true = Auto5's way: a camera look may change where the robot thinks it points / stands |
 | `PIPE_TAGS` | 1 | Limelight slot with the AprilTag pipeline |
 | `FIX_PIPELINE` | true | false = never write to the Limelight, only report what is wrong |
 | `CAMERA_BACK`, `CAMERA_HEIGHT`, `CAMERA_PITCH` | 8 in., 8 in., 15 deg (guesses, not measured) | where the Limelight sits: behind the robot's middle, above the floor, tilted up |
 | `X_POD_OFFSET_MM`, `Y_POD_OFFSET_MM`, `POD_KIND`, `X/Y_POD_DIRECTION` | see 1b | Pinpoint pods |
-| `PARK_SPOT` | (14, 131) | where it parks in the LOADING ZONE |
+| `PARK_SPOT` | (14, 114) | where it parks: in the far lane with its side 5.5 in. inside the LOADING ZONE (tile A5 red, F2 blue: against our alliance wall, 11 in. deep). Before 2026-12-08 it was guessed in the far corner, which is the wrong tile |
 | `HUB_LOGO`, `HUB_USB` | UP, FORWARD | how the Control Hub is mounted |
 
 After changing any of these, build and install the app again.
@@ -296,5 +318,7 @@ After changing any of these, build and install the app again.
 * Compiles against FTC SDK 12.0.0. First installed on the Control Hub 2026-12-06.
 * Run on the real robot 2026-12-08: it kept realigning a robot that was already lined up (at START and before the 2nd shot). The alignment was changed that day (What Auto6 is, point 4). **The changed version is tested in the simulator only**: 296 matches, no wheel movement before the first volley in any of them, no midline crossing with normal noise.
 * Also fixed 2026-12-08: the feeders ran the opposite way to TeleOp (now the same, `LEFT_FEEDER` / `RIGHT_FEEDER`); a robot with no Limelight never aimed; more room to the midline when it turns around or goes into a wall (`TURN_X` 54, `SHOT_X` 57); the time allowed for "cross + GARDEN" (10 s, really about 15 s).
+* 2026-12-08, later: routes changed to the middle of the lanes, away from the FLOWERS (one on every wall) and the HIVE frame; no shot without a tag of the CELL; LOADING ZONE moved to tile A5 / F2; the heading is corrected on every wall. **Simulator only** (296 matches against the build before, FLOWERS added to the field): average 19.9 > 25.0 points, matches that touched a FLOWER 292 > 22 (all 22 with harsh noise), volleys into a CELL that was down 106 > 0, no midline crossing with normal noise and the right pick.
+* **Not measured, and the routes depend on them:** where the FLOWERS really are and how far they reach (`WALL_KEEP`, `FLOWERS`, `FAR_SHOT_X`), the HIVE frame (`HIVE_BOX`), the robot's size (`ROBOT_HALF`, `ROBOT_SIDE`, 8.5 in. each = a 17 in. robot), the Pinpoint pods (1b). A robot that drifts to one side while driving: check the pods first with **Pinpoint Test** (push it 48 in. forward and 48 in. to its left by hand: X and Y must each go up by 48).
 * The camera's `CAMERA_HEIGHT` / `CAMERA_PITCH` are still guesses. If the Limelight's mount or tilt changed, the heights on the **Up** line change too: check that line in INIT against the real HIVE, and use SQUARE if it is wrong.
 * Pinpoint pod offsets are not measured yet (1b).

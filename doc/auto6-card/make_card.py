@@ -174,7 +174,8 @@ HTML = f"""<!DOCTYPE html>
           <li>On one of the 4 start tiles in the map.</li>
           <li><b>Intake flat against the wall</b>, square to it.</li>
           <li>Camera + launcher <b>face our HIVE</b>.</li>
-          <li>Launcher <b>pointed straight back</b> (the turret stays where you put it).</li>
+          <li>Launcher <b>pointed straight back at the CELL</b> (the turret stays where you put it).</li>
+          <li><b>It shoots the first 4 from exactly here</b>: no aiming first.</li>
           <li><b>4 POLLEN</b> loaded.</li>
         </ul>
       </div></div>
@@ -216,7 +217,7 @@ Odometry : <span class="hl">PINPOINT READY</span>, 1491 readings a second       
     <p>It shoots, collects the GARDEN, shoots again, then parks (or backs off the wall), all by itself. <b>■ STOP</b> stops it at any time. TeleOp is selected for you afterwards.</p>
   </div></div>
 
-  <div class="foot"><span>Full manual: TeamCode/AUTO6_MANUAL.md</span><span>Auto6 · 2026-12-06</span></div>
+  <div class="foot"><span>Full manual: TeamCode/AUTO6_MANUAL.md</span><span>Auto6 · 2026-12-08</span></div>
 </div></body></html>
 """
 

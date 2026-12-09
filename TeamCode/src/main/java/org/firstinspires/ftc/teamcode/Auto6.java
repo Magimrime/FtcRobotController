@@ -37,7 +37,7 @@ import java.util.Locale;
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 
 /*
- * Auto6 Limelight: Auto5 Webcam (the run-tested one) with three changes. Auto5 stays as it is.
+ * Auto6 Limelight: Auto5 Webcam (the run-tested one) with four changes. Auto5 stays as it is.
  *   1. THE CAMERA is the LIMELIGHT 3A again ("limelight" in the Robot Configuration), not the webcam.
  *   2. THE TURRET is OFF: "turretspinner" never turns. It is held still (brake) the whole time, so the
  *      launcher must point straight back, the way the camera looks. Center it by hand before INIT.
@@ -45,10 +45,21 @@ import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
  *      older configuration) works as before.
  *   3. THE PINPOINT ("pinpoint", the goBILDA odometry computer with two odometry pods) says where the
  *      robot is, instead of the four drive-wheel encoders. Its pods are free-rolling wheels that don't
- *      slip like mecanum rollers, and it has its own IMU. The wall presses, the GARDEN corner and the
- *      camera still correct it, as they corrected the wheels in Auto5.
+ *      slip like mecanum rollers, and it has its own IMU. The wall presses and the GARDEN corner
+ *      still correct it, as they corrected the wheels in Auto5.
  *      No "pinpoint" in the Robot Configuration, or it stops answering: the wheels + Control Hub IMU
  *      take over (Auto5's odometry), and the screen says so.
+ *   4. ALIGNMENT IS BY THE IMU, NOT THE CAMERA (Jin, 2026-12-08: it kept realigning a robot that was
+ *      already lined up, at START and before the 2nd shot). The camera now only says WHICH CELL IS UP
+ *      and whether the HIVE tipped. It never turns, slides or moves the robot, and never changes where
+ *      the robot thinks it is or which way it points.
+ *        - The FIRST volley is shot from exactly where the drive team put the robot: no push into the
+ *          wall, no turn, no slide, no scan (TRUST_START). So put it down with its front FLAT on the
+ *          wall and the launcher pointing at the CELL.
+ *        - Every later volley is shot pressed flat on a wall, straight behind the CELL. The robot only
+ *          turns if the IMU heading says the launcher points more than AIM_CLOSE (4 deg) off the CELL.
+ *      Each of these is one switch below (CAMERA_AIMS, TRUST_START, SCAN_WHEN_NO_TAGS,
+ *      CAMERA_FIXES_HEADING, CAMERA_FIXES_X): turned the other way, it behaves as Auto5 again.
  * Everything else is Auto5's: the picks, the plan, the brain, the routes round the HIVE, the hit
  * checks, the tip check, the clock rule and the run log. The plan behind it is CAMERA_AUTO_PLAN.md.
  *
@@ -145,7 +156,11 @@ public class Auto6 extends LinearOpMode {
 
     static final double ROBOT_HALF = 8.5;  // inches from the robot's middle to its front: middle of a robot pressed on a wall
     static final double ROBOT_SIDE = 8.5;  // inches from the robot's middle to its right side (guess: measure it)
-    static final double TURN_X = 56;  // turn around here: the turning robot's corners stay 4 in. off the midline
+    // Turn around here: the turning robot's corners (12 in. out) stay 6 in. off the midline. Was 56. With
+    // TRUST_START the heading is as the drive team placed the robot: 2 deg crooked is 4 in. sideways by the
+    // far wall, which crossed the midline in the simulator at 56 / 59. So 2 in. more room here and at SHOT_X.
+    static final double TURN_X = 54;
+    static final double SHOT_X = 57;  // the X it goes into a wall at after crossing (our CELLs are at 59: a 2 deg slant, no turn needed)
     static final double MAX_X = 72 - ROBOT_HALF - 1.5;  // never drive the middle past this: the robot stays 1.5 in. off the midline
     // The three start spots: {X, Y, heading}. The robot is pressed on the wall, back to the HIVE.
     static final double[] NEAR_SPOT = {60, ROBOT_HALF, 270};        // red C1, blue D6 (Auto3's start)
@@ -163,11 +178,12 @@ public class Auto6 extends LinearOpMode {
     // The last line runs into the corner of our alliance wall and the near wall: pressed there, the robot
     // knows its X AND its Y again (ROBOT_SIDE from the alliance wall, ROBOT_HALF from the near wall).
     // BACK FROM THE GARDEN: the X (inches from our alliance wall) it drives back to along the near wall
-    // before it goes into the wall to shoot. Was 60 = the start spot, 51.5 in. from the GARDEN corner.
-    // Jin, 2026-11-24: after intaking it went back toward the middle too far. 52 = 8 in. (about 15%)
-    // less. It then shoots the near CELL at a slant: the aim turns about 8 deg (aimAt counts AIM_MAX
-    // from that slant, so a strafe that ends a few inches short still gets its aim turn).
-    static final double GARDEN_RETURN_X = 52;
+    // before it goes into the wall to shoot. First 60 = the start spot. Jin, 2026-11-24: it went back
+    // toward the middle too far, so 52; from 52 the near CELL (X 59) is 7 in. to the side, so before
+    // the 2nd volley it turned about 8 deg. Jin, 2026-12-08: no realigning before the 2nd shot. Now
+    // SHOT_X (57): straight behind the CELL, pressed flat on the wall, it shoots with NO turn, and it is
+    // still 3 in. less far than the 60 that went too far. Set 52 again for the slanted shot with its turn.
+    static final double GARDEN_RETURN_X = SHOT_X;
     // Home along the near wall (Auto3's HOME): 3 in. off the wall, along it, into it. Only drawn on the INIT map.
     static final double[][] HOME = {{10, 11.5}, {GARDEN_RETURN_X, 11.5, 0.3}, {GARDEN_RETURN_X, 2.5}};  // 0.3: slow into the corner, don't overshoot toward the midline
     // Near-wall spot to the far side, under the HIVE (Auto3's GREEN path). It stops 14.5 in. from the far
@@ -179,10 +195,10 @@ public class Auto6 extends LinearOpMode {
     // needed, and odometry errors can't push it toward the midline.
     // Over to X 59 first, THEN straight into the wall: sliding sideways while pushing a wall makes the
     // wheels slip, and odometry loses the X (the simulator showed up to 6 in.).
-    static final double[][] FAR_PUSH = {{FAR_CELL_X, 129.5}, {FAR_CELL_X, 144 - ROBOT_HALF + 3}};
+    static final double[][] FAR_PUSH = {{SHOT_X, 129.5}, {SHOT_X, 144 - ROBOT_HALF + 3}};
     // Far-wall spot back to the near side, under the HIVE, then turn and into the near wall.
     static final double[][] FAR_TO_NEAR = {{62, 104}, {60, 40}, {TURN_X, 14.5}};
-    static final double[][] NEAR_PUSH = {{60, 14.5}, {60, ROBOT_HALF - 3}};  // over first, then straight in
+    static final double[][] NEAR_PUSH = {{SHOT_X, 14.5}, {SHOT_X, ROBOT_HALF - 3}};  // over first, then straight in
     // Far-wall spot back to the near side, stopping just past the HIVE to turn and go to the GARDEN.
     static final double[][] FAR_TO_MIDDLE = {{62, 104}, {TURN_X, 36}};
     // Side-wall spot: off the wall, turn, then to the near-wall or far-wall spot round the HIVE frame.
@@ -199,9 +215,16 @@ public class Auto6 extends LinearOpMode {
     static final double AUTO_SECONDS = 30;
     static final double T_FIRST_SHOT = 5.6;    // flywheel up, look, aim, shoot 4, tip check
     static final double T_SHOT = 4.6;          // look, aim, shoot 4, tip check
+    // Of that, the tip check alone (wait for the balls, look, look again). A volley only has to fit
+    // WITHOUT it: the TIP scores when the HIVE tips, and after the last volley of AUTO the answer
+    // changes nothing. So the last volley is shot when there are 4.1 s left, not 5.6, and its tip
+    // check is skipped if only backing off the wall still fits after it.
+    static final double T_TIP_CHECK = 1.5;
     static final double T_GARDEN = 6.5;        // near-wall spot -> GARDEN -> home
     static final double T_CROSS = 6.0;         // under the HIVE, turn, into the other wall
-    static final double T_CROSS_GARDEN = 10.0; // far-wall spot -> under the HIVE -> GARDEN -> home
+    // far-wall spot -> under the HIVE -> GARDEN -> home. Was 10: the simulator takes 15.5 s for it, so
+    // with 15 to 20 s left the robot set off, got home at 29.8 s with no time to shoot, and lost the PARK.
+    static final double T_CROSS_GARDEN = 15.0;
     static final double T_SIDE = 4.0;          // side-wall spot -> near-wall or far-wall spot
     static final double T_PARK_FAR = 3.0, T_PARK_NEAR = 5.0, T_LEAVE = 0.5;
     static final double CLOCK_MARGIN = 0.5;    // seconds kept spare on top of every estimate
@@ -214,7 +237,33 @@ public class Auto6 extends LinearOpMode {
     // CAMERA_BACK, CAMERA_HEIGHT, CAMERA_PITCH and the AIM_ numbers mean the same as in Auto4 and Auto5.
     // The webcam sat where the Limelight sits, so they start the same; if it sits elsewhere, measure again.
     static final boolean CAMERA_DECIDES = true;  // false = the camera only reports, the robot follows the plan blind
-    static final boolean CAMERA_TURNS = true;    // false = it never turns onto the tags before a shot
+    static final boolean CAMERA_TURNS = true;    // false = it never turns before a shot at all
+    // WHAT ALIGNS THE ROBOT (Jin, 2026-12-08: "use IMU for alignment"). false = the IMU: before a shot the
+    // heading from the Pinpoint / Control Hub IMU is compared with the heading that points the launcher at
+    // the CELL from where odometry says the robot is, and it only turns if that is more than AIM_CLOSE off.
+    // The camera then never turns the robot: it only says which CELL is up. true = Auto5's way (camera first).
+    static final boolean CAMERA_AIMS = false;
+    // Jin, 2026-12-08 at the robot: "it turns at the beginning" although the robot was lined up. true = the
+    // first volley is shot from exactly where the drive team put the robot: no push into the start wall,
+    // no turn to aim, no slide along the wall, no scan for tags, no camera fix of the position or the
+    // heading, until the robot has moved for the first time. (It still looks, to see which CELL is up.)
+    // So: put the robot down touching the wall and pointing where it should shoot. false = Auto5's way.
+    static final boolean TRUST_START = true;
+    // At that first look the camera also learns its own aim error (camTrim): the robot IS lined up, so
+    // whatever angle the camera sees the CELL at is the camera (how it is mounted), and every later aim
+    // takes it off. false = the camera's angle is taken as it is (only right with a measured camera).
+    static final boolean LEARN_CAMERA_TRIM = true;
+    // No tags at all from a shooting spot: true = back off the wall and turn 15 and 30 degrees each way
+    // looking for the HIVE (Auto5's). false = stay put and shoot straight, by the wall and odometry.
+    static final boolean SCAN_WHEN_NO_TAGS = false;
+    // true = a look that sees both our CELLs may also change the heading (HEADING_WEIGHT). false = the
+    // heading only comes from the Pinpoint / IMU: a camera that is mounted a few degrees off can't turn the robot.
+    static final boolean CAMERA_FIXES_HEADING = false;
+    // true = a look that sees a CELL well also moves the odometry X part of the way (FIX_WEIGHT), as in
+    // Auto5. false = the camera moves nothing: where the robot is comes from the Pinpoint / wheels and
+    // the walls alone. (Simulator, 296 matches: off scores the same with normal noise, a bit better with
+    // harsh noise.) The camera still tells how far along the field the HIVE stands (the legs to drive round).
+    static final boolean CAMERA_FIXES_X = false;
     static final String CAMERA_NAME = "limelight";  // its name in the Robot Configuration (as Auto3 and Auto4)
     static final int PIPE_TAGS = 1;             // the Limelight slot with the AprilTag pipeline (as Auto3 and Auto4)
     static final double TAG_SIZE_MM = 82.55;    // the black square of each HIVE tag: 3.25 in.
@@ -224,7 +273,9 @@ public class Auto6 extends LinearOpMode {
     static final double CAMERA_BACK = 8.0;     // inches behind the robot's middle (guess: test T1)
     static final double CAMERA_HEIGHT = 8.0;   // inches above the floor (guess: test T1), as in the old Auto4
     static final double CAMERA_PITCH = 15.0;   // degrees tilted up (guess: test T1)
-    static final double AIM_TRIM = 0.0, AIM_CLOSE = 2.5, AIM_MAX = 10, AIM_TURN_TIME = 1.5;
+    // AIM_CLOSE: aimed within this many degrees = lined up, no turn (4 deg = 3.7 in. at the CELL, inside it).
+    // Was 2.5 by the camera; Jin 2026-12-08: it kept turning when it was already lined up.
+    static final double AIM_TRIM = 0.0, AIM_CLOSE = 4, AIM_MAX = 12, AIM_TURN_TIME = 1.5;
     static final double FAR_CELL = 65;         // inches: the CELL straight behind is closer than this (ours ~53)
     // seconds: stand still, then look this long. The Limelight gives about 45 pictures a second, so 0.3 s
     // is a dozen of them (Auto5's webcam needed 0.4 s for about 8).
@@ -254,7 +305,7 @@ public class Auto6 extends LinearOpMode {
     static final double HEADING_WEIGHT = 0.5;  // how much of the camera's heading fix is believed
     static final double HEADING_MIN = 3;       // degrees: smaller = camera noise, the IMU is kept
     static final double HEADING_MAX = 8;       // degrees: a heading fix bigger than this is a bad look
-    static final double REALIGN_MIN = 2.5;     // inches: further than this from straight in front of the CELL = slide over first
+    static final double REALIGN_MIN = 6;       // inches: further than this from straight in front of the CELL = slide over first (was 2.5)
     static final double AIM_AGREE = 6;         // degrees: camera and odometry aims closer than this = use the camera
     // The HIVE tags are ids 30-45: 4 in a row under each CELL, the CELLS in this order (from the SDK's tag list).
     static final String[] CELLS = {"RED SCORING", "RED AUDIENCE", "BLUE AUDIENCE", "BLUE SCORING"};
@@ -265,6 +316,8 @@ public class Auto6 extends LinearOpMode {
 
     // ================================================================ DRIVING (as Auto3)
     static final double DRIVE_POWER = 1.0;
+    static final DcMotorSimple.Direction LEFT_FEEDER = DcMotorSimple.Direction.REVERSE;   // keep EQUAL to TeleOp's
+    static final DcMotorSimple.Direction RIGHT_FEEDER = DcMotorSimple.Direction.FORWARD;
     static final double LINE_GAIN = 0.1, MAX_LINE_FIX = 0.5;
     static final double TWIST_GAIN = 0.02, MAX_TWIST_FIX = 0.3;
     static final double SLOW_ZONE = 24, MIN_POWER = 0.2;
@@ -433,8 +486,10 @@ public class Auto6 extends LinearOpMode {
     // take that for a tip; so it goes back there first, and looks again there before believing "gone".
     final double[][] refPose = new double[3][];
     double[] lastLookPose = null;      // where the robot stood for the last look
-    static final double REF_OK = 1.0, REF_TURN_OK = 2.0;  // in. / deg from refPose that count as "there"
+    static final double REF_OK = 4.0, REF_TURN_OK = 6.0;  // in. / deg from refPose that count as "there" (were 1 and 2)
     int tips;           // volleys the tip check said (or assumed) tipped the HIVE
+    boolean asPlaced = true;  // nothing has moved the robot yet: it is where the drive team put it (TRUST_START)
+    double camTrim;           // degrees the camera saw the CELL off while the robot was lined up at START (LEARN_CAMERA_TRIM)
     String doing = "";
     final List<String> stepsDone = new ArrayList<>();
     final ElapsedTime match = new ElapsedTime();
@@ -618,7 +673,7 @@ public class Auto6 extends LinearOpMode {
         int behind = spot == NEAR ? UP_NEAR : UP_FAR;  // the CELL straight behind the robot
         if (held > 0) {
             if (up == behind) {
-                return fits(timeLeft, firstShot ? T_FIRST_SHOT : T_SHOT) ? Act.SHOOT : Act.FINISH;
+                return fits(timeLeft, (firstShot ? T_FIRST_SHOT : T_SHOT) - T_TIP_CHECK) ? Act.SHOOT : Act.FINISH;
             }
             if (crossedSinceShot && !mayCrossBack) {
                 return Act.FINISH;
@@ -773,8 +828,8 @@ public class Auto6 extends LinearOpMode {
      * or over the midline in most matches; the IMU was zeroed on the crooked robot.
      */
     void squareOnStartWall() {
-        if (startSpot == SIDE) {
-            return;  // not on a wall in front
+        if (startSpot == SIDE || TRUST_START) {
+            return;  // not on a wall in front / it stays exactly as the drive team lined it up
         }
         ElapsedTime timer = new ElapsedTime();
         pressing = true;
@@ -1170,7 +1225,12 @@ public class Auto6 extends LinearOpMode {
                 lookAtHive("back where it looked before: is the " + cell + " CELL up?");
             }
             if (tagsInLook() == 0 && pictures >= MIN_PICTURES) {
-                scanForHive();  // no tags at all: turn to find the HIVE, then decide and aim from what it sees
+                if (trustStart() || !SCAN_WHEN_NO_TAGS) {
+                    note("  no HIVE tags in view: no scan (" + (trustStart() ? "as placed by the drive team" : "SCAN_WHEN_NO_TAGS off")
+                            + "), shooting straight");
+                } else {
+                    scanForHive();  // no tags at all: turn to find the HIVE, then decide and aim from what it sees
+                }
             }
             int seen = behindState(behind, upHeight);
             note("before shot " + (tips + 1) + ": " + upNote);
@@ -1204,7 +1264,9 @@ public class Auto6 extends LinearOpMode {
         // back from the GARDEN, where it shoots at a slant on purpose).
         double cellX = Math.min((behind == UP_NEAR ? NEAR_CELL_XY : FAR_CELL_XY)[0], wallX);
         double sideOff = posX - cellX;
-        if (Math.abs(sideOff) > REALIGN_MIN && Math.abs(sideOff) < FIX_MAX) {
+        if (trustStart()) {
+            note("  as placed by the drive team (TRUST_START): no realign, no aim turn");
+        } else if (Math.abs(sideOff) > REALIGN_MIN && Math.abs(sideOff) < FIX_MAX) {
             note(String.format("  realign: %.1f in. %s of the shooting spot, sliding along the wall", Math.abs(sideOff),
                     sideOff > 0 ? "toward the midline" : "toward our wall"));
             planX = posX;  // from where it really is
@@ -1214,8 +1276,18 @@ public class Auto6 extends LinearOpMode {
                 lookAtHive("look again after sliding");
             }
         }
+        // The aim is by the IMU + odometry, so it also works with no camera at all. (Before, a robot
+        // without a Limelight never aimed: the simulator's no-camera robot missed every slanted shot.)
+        if (trustStart()) {
+            if (limelight != null) {
+                learnCameraTrim(behind);
+            }
+        } else if (aimAt(behind)) {
+            // It turned onto the CELL: the checks after the volley look from HERE (not from where it
+            // stood before the turn, which would turn it back and forth).
+            lastLookPose = new double[] {posX, posY, heading};
+        }
         if (limelight != null) {
-            aimAt(behind);
             // What the CELL looks like right now, just before the volley: the tip check compares with it.
             // The first time a CELL we shoot at is seen, its height is also what "UP" looks like.
             CellLook now = cellLook(behind == UP_NEAR ? nearCellIndex() : farCellIndex());
@@ -1251,6 +1323,14 @@ public class Auto6 extends LinearOpMode {
      */
     void tipCheck(int shotAt) {
         int other = shotAt == UP_NEAR ? UP_FAR : UP_NEAR;
+        if (!fits(timeLeft(), T_TIP_CHECK)) {
+            // The last volley of AUTO: whatever the answer, nothing but backing off the wall fits after it.
+            upBelief = other;
+            tips++;
+            upFrom = "no time left for a tip check: assumed tipped";
+            note("tip check: skipped, no time left for it (assumed tipped)");
+            return;
+        }
         ElapsedTime timer = new ElapsedTime();
         while (opModeIsActive() && timer.seconds() < TIP_WAIT) {  // balls still landing; don't drive under it
             updateOdometry();
@@ -1457,6 +1537,7 @@ public class Auto6 extends LinearOpMode {
      * The intake comes on when line number intakeFromSpot starts (-1 = never).
      */
     void drivePath(double[][] spots, boolean endsAtWall, int intakeFromSpot) {
+        asPlaced = false;
         for (int i = 0; i < spots.length; i++) {
             if (i == intakeFromSpot) {
                 setIntake(1);
@@ -1483,6 +1564,7 @@ public class Auto6 extends LinearOpMode {
 
     /** One line of a path; the wheels keep running at the end unless easeIn. False if blocked. */
     boolean driveLine(double toX, double toY, boolean easeIn, double arrivePower) {
+        asPlaced = false;
         toX = Math.min(toX, MAX_X);  // G402: never past the midline
         targetX = toX;
         targetY = toY;
@@ -1665,6 +1747,7 @@ public class Auto6 extends LinearOpMode {
 
     /** Turns on the spot (Auto3's). offTheWall = front on a wall: the side that goes back backs off it. */
     void turnTo(double newHeading, double timeLimit, boolean offTheWall) {
+        asPlaced = false;
         logRow("cmd", String.format(Locale.US, "turn from %.1f to %.1f deg%s", heading, newHeading, offTheWall ? " (backing off the wall)" : ""));
         planHeading = newHeading;
         turning = true;
@@ -1821,11 +1904,14 @@ public class Auto6 extends LinearOpMode {
                 continue;  // a flat look (no 3D) took its distance from odometry: it can't correct odometry
             }
             double[] cell = which == 0 ? NEAR_CELL_XY : FAR_CELL_XY;
+            // the camera's own aim error, learned at START (camTrim), taken off first
+            double range = Math.hypot(c.behind, c.right), angle = Math.atan2(c.right, c.behind) - Math.toRadians(camTrim);
+            double behind = range * Math.cos(angle), right = range * Math.sin(angle);
             // behind = toward heading + 180, right = toward heading - 90
-            sumX += cell[0] + c.behind * Math.cos(h) - c.right * Math.sin(h);
+            sumX += cell[0] + behind * Math.cos(h) - right * Math.sin(h);
             // ... and how much further along the field the CELL really is than the code assumes (the
             // robot's Y is sure from the wall it is pressed on): the HIVE legs move with it.
-            sumShift += posY - c.behind * Math.sin(h) - c.right * Math.cos(h) - cell[1];
+            sumShift += posY - behind * Math.sin(h) - right * Math.cos(h) - cell[1];
             n++;
         }
         if (n == 0) {
@@ -1838,6 +1924,11 @@ public class Auto6 extends LinearOpMode {
                     Math.abs(shift), shift > 0 ? "further from" : "closer to"));
         }
         hiveShiftY = shift;
+        if (trustStart() || !CAMERA_FIXES_X) {
+            fixNote = trustStart() ? "camera fix: as placed by the drive team, the start spot is kept"
+                    : "camera fix: CAMERA_FIXES_X off, odometry kept";
+            return;
+        }
         double camX = sumX / n;
         double jump = camX - posX;
         if (Math.abs(jump) > FIX_MAX) {
@@ -1862,7 +1953,7 @@ public class Auto6 extends LinearOpMode {
      */
     void fixHeadingFromCamera() {
         CellLook n = cellLook(nearCellIndex()), f = cellLook(farCellIndex());
-        if (n.tags < 3 || f.tags < 3 || n.flat || f.flat) {
+        if (!CAMERA_FIXES_HEADING || n.tags < 3 || f.tags < 3 || n.flat || f.flat || trustStart()) {  // as placed: the start heading is the truth
             return;
         }
         double fieldAngle = Math.toDegrees(Math.atan2(FAR_CELL_XY[1] - NEAR_CELL_XY[1], FAR_CELL_XY[0] - NEAR_CELL_XY[0]));
@@ -2186,24 +2277,33 @@ public class Auto6 extends LinearOpMode {
         return answer;
     }
 
+    /** TRUST_START and the robot hasn't moved since START: leave it exactly as the drive team lined it up. */
+    boolean trustStart() {
+        return TRUST_START && asPlaced;
+    }
+
     /**
      * Before a shot: turn so the launcher points at the middle of that CELL. Two answers are compared:
      * the camera's (where the CELL's tags are) and the odometry's (from where odometry says the robot
      * is to where the CELL is on the field). They agree within AIM_AGREE: trust the camera, it sees
      * the real CELL. They don't, or the camera saw fewer than 2 tags: trust odometry.
      */
-    void aimAt(int which) {
+    boolean aimAt(int which) {
         double[] cellXY = which == UP_NEAR ? NEAR_CELL_XY : FAR_CELL_XY;
-        double odoOff = wrapDegrees(Math.toDegrees(Math.atan2(cellXY[1] - posY, cellXY[0] - posX)) + 180 - heading) + AIM_TRIM;
+        double odoOff = odometryAim(which);
         // Sent to a spot short of the CELL (wallX, back from the GARDEN), the CELL is MEANT to be at a slant:
         // "too far off to be right" (AIM_MAX) counts from that slant. 0 at the normal spots, straight behind.
         double slant = wrapDegrees(Math.toDegrees(Math.atan2(cellXY[1] - posY, cellXY[0] - Math.min(wallX, cellXY[0])))
                 + 180 - spotPose(spot)[2]);
         CellLook c = cellLook(which == UP_NEAR ? nearCellIndex() : farCellIndex());
-        double camOff = c.tags > 0 ? Math.toDegrees(Math.atan2(c.right, c.behind)) + AIM_TRIM : 999;  // + = turn LEFT
+        double camOff = c.tags > 0 ? Math.toDegrees(Math.atan2(c.right, c.behind)) + AIM_TRIM - camTrim : 999;  // + = turn LEFT
         double off;
         String from;
-        if (c.tags >= 2 && c.behind <= FAR_CELL && Math.abs(camOff - odoOff) <= AIM_AGREE) {
+        if (!CAMERA_AIMS) {
+            off = odoOff;
+            from = c.tags > 0 ? String.format("the IMU + odometry (the camera, not used, says %+.1f)", camOff)
+                    : "the IMU + odometry (no tags of that CELL)";
+        } else if (c.tags >= 2 && c.behind <= FAR_CELL && Math.abs(camOff - odoOff) <= AIM_AGREE) {
             off = camOff;
             from = String.format("camera (odometry agrees: %+.1f)", odoOff);
         } else {
@@ -2213,14 +2313,45 @@ public class Auto6 extends LinearOpMode {
                     : String.format("odometry (camera said %+.1f: too different)", camOff);
         }
         if (Math.abs(off) <= AIM_CLOSE) {
-            note(String.format("  aim: %.1f deg off, fine. From %s", Math.abs(off), from));
+            note(String.format("  aim: %.1f deg off, lined up: no turn. From %s", Math.abs(off), from));
         } else if (!CAMERA_TURNS || Math.abs(off - slant) > AIM_MAX) {
             note(String.format("  aim: %.1f deg off, no turn (%s). From %s", Math.abs(off),
                     !CAMERA_TURNS ? "CAMERA_TURNS off" : "too far off to be right", from));
         } else {
             turnTo(heading + off, AIM_TURN_TIME, true);  // its front is on a wall: see turnTo
             note(String.format("  aim: turned %.1f %s. From %s", Math.abs(off), off > 0 ? "LEFT" : "RIGHT", from));
+            return true;
         }
+        return false;
+    }
+
+    /** Degrees to turn LEFT so the launcher points at that CELL, going by odometry alone. */
+    double odometryAim(int which) {
+        double[] cellXY = which == UP_NEAR ? NEAR_CELL_XY : FAR_CELL_XY;
+        return wrapDegrees(Math.toDegrees(Math.atan2(cellXY[1] - posY, cellXY[0] - posX)) + 180 - heading) + AIM_TRIM;
+    }
+
+    /**
+     * First look, robot exactly as the drive team lined it up: the angle the camera sees the CELL at,
+     * beyond what the start spot itself gives, is the camera's own error. Remembered, and taken off
+     * every later aim. Needs 2 tags of the CELL straight behind, and an angle small enough to be a mount error.
+     */
+    void learnCameraTrim(int which) {
+        if (!LEARN_CAMERA_TRIM) {
+            return;
+        }
+        CellLook c = cellLook(which == UP_NEAR ? nearCellIndex() : farCellIndex());
+        if (c.tags < 2 || c.behind > FAR_CELL) {
+            note("  camera trim: that CELL's tags not seen well at START: the camera's angles are used as they are");
+            return;
+        }
+        double seen = Math.toDegrees(Math.atan2(c.right, c.behind)) - (odometryAim(which) - AIM_TRIM);
+        if (Math.abs(seen) > AIM_MAX) {
+            note(String.format("  camera trim: the camera sees the CELL %.1f deg off at START: too much for a mount error, not used", seen));
+            return;
+        }
+        camTrim = seen;
+        note(String.format("  camera trim: lined up at START the camera sees the CELL %+.1f deg off: taken off every later aim", seen));
     }
 
     /**
@@ -2545,7 +2676,10 @@ public class Auto6 extends LinearOpMode {
         intake = hardwareMap.get(DcMotor.class, "mainmotorintake");
         leftFeeder = hardwareMap.get(CRServo.class, "leftfeeder");
         rightFeeder = hardwareMap.get(CRServo.class, "rightfeeder");
-        rightFeeder.setDirection(DcMotorSimple.Direction.REVERSE);
+        // The same directions as TeleOp (2026-12-05, tested on the robot after the servos were set to
+        // continuous mode): left REVERSE, right FORWARD. Auto5's (left FORWARD, right REVERSE) ran both backward.
+        leftFeeder.setDirection(LEFT_FEEDER);
+        rightFeeder.setDirection(RIGHT_FEEDER);
         siphon = hardwareMap.get(CRServo.class, "servosiphon");
         siphon.setDirection(DcMotorSimple.Direction.REVERSE);
         // The flywheel is "turret" in the older configuration and "flywheel" in the newer one: either works.
@@ -2743,8 +2877,11 @@ public class Auto6 extends LinearOpMode {
         telemetry.addLine("   CIRCLE red / TRIANGLE blue    dpad: down NEAR spot, up FAR spot");
         telemetry.addLine("   SQUARE up CELL: " + (upPick == PICK_CAMERA ? "[CAMERA] near  far" : upPick == PICK_NEAR ? " camera [NEAR] far" : " camera  near [FAR]")
                 + "   (" + upWhy + ")");
-        telemetry.addLine("CHECK: robot on tile " + tile(blue, startSpot) + ", front on " + wallName(blue, startSpot)
+        telemetry.addLine("CHECK: robot on tile " + tile(blue, startSpot) + ", front FLAT on " + wallName(blue, startSpot)
                 + ", back to the " + alliance + " HIVE");
+        if (TRUST_START) {
+            telemetry.addLine("       launcher pointing at the CELL: the first shots go from exactly here, no aiming");
+        }
         StringBuilder words = new StringBuilder();
         double total = 0;
         for (PlanStep s : plan) {

@@ -188,7 +188,7 @@ names from a robot configuration file). The complete list with comments is `sim/
 * HIVE geometry: tag heights 34 in. (up) and 28 in. (down), tags tilting with the HIVE (17 degrees
   from those heights; `tagTilt=0` = always facing straight down), 3 POLLEN to tip, CELL opening 12 x 9 in.
 * HIVE frame legs: 2 in. square posts at the corners of the 49.46 x 38.95 in. frame.
-* LOADING ZONE: X 0-24, Y 120-144 "our side". GARDEN POLLEN: X 3.5-14 along the near wall.
+* LOADING ZONE: X 0-11, Y 96-120 "our side" (tile A5 / F2, from the Event Field Setup Guide; it was guessed as X 0-24, Y 120-144 before 2026-12-08). FLOWERS: the auto6-explore and auto6-routes suites put fixed objects on the far wall (X 48) and our alliance wall (Y 48 and 96): a guess of where they are; touching one counts in `obj_hits`. GARDEN POLLEN: X 3.5-14 along the near wall.
 * Robot: 17 x 17 in., wheels 350 x 300 mm apart, 54 in/s top speed, launcher range 53.5 in. at 2800 RPM.
 
 ## Not simulated

@@ -25,6 +25,12 @@ import java.util.concurrent.Future;
  */
 public class Main {
 
+    // The FLOWERS for the Auto6 suites, as fixed objects "x,y,radius" on "our side". Jin, 2026-12-08: every wall
+    // has one. Far wall: about 48 in. from our alliance wall (Auto3's note: the robot at X 60 touched it, at 62 not).
+    // Our alliance wall: not known where along it, so both panel joints (Y 48 and 96). The near wall's is on the
+    // other alliance's half. Sizes are a guess (7 in. across, reaching 7 in. into the field).
+    static final String FLOWERS = "48,140.5,3.5;3.5,48,3.5;3.5,96,3.5";
+
     public static void main(String[] args) throws Exception {
         Locale.setDefault(Locale.US);
         if (args.length == 0 || args[0].equals("help") || args[0].equals("-h")) {
@@ -334,7 +340,7 @@ public class Main {
                                 }
                                 for (String[] nz : noises) {
                                     Map<String, String> m = sc("opmode", op, "alliance", alliance, "start", start, "up", up, "pick", pick,
-                                            "noise", nz[0], "seed", nz[1], "initTime", "5",
+                                            "noise", nz[0], "seed", nz[1], "initTime", "5", "blockers", FLOWERS,
                                             "name", op + "-x-" + sit[0] + "-" + alliance + "-" + start + "-up" + up + "-pick" + pick + "-" + nz[0] + "-s" + nz[1]);
                                     for (int i = 1; i + 1 < sit.length; i += 2) m.put(sit[i], sit[i + 1]);
                                     out.add(m);
@@ -352,7 +358,7 @@ public class Main {
                     for (String up : new String[] {"near", "far"}) {
                         for (String pick : new String[] {"camera", "near", "far"}) {
                             out.add(sc("opmode", op, "alliance", alliance, "start", start, "up", up, "pick", pick, "noise", "none", "seed", "1",
-                                    "name", op + "-route-" + alliance + "-" + start + "-up" + up + "-pick" + pick));
+                                    "blockers", FLOWERS, "name", op + "-route-" + alliance + "-" + start + "-up" + up + "-pick" + pick));
                         }
                     }
                 }

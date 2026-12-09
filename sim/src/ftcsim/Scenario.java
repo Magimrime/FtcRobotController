@@ -174,7 +174,9 @@ public class Scenario implements Cloneable {
     public double bumpAt = -1, bumpX = 0, bumpY = 0, bumpH = 0;  // match second, "our side" inches / degrees
 
     // ---------------------------------------------------------------- scoring zones ("our side", GUESS until test T10)
-    public double lzX0 = 0, lzX1 = 24, lzY0 = 120, lzY1 = 144;
+    // Event Field Setup Guide (read 2026-12-08): the LOADING ZONE is against the alliance wall on tile A5
+    // (blue F2), 11 in. deep, the tile's width. Until then it was guessed as the whole corner tile A6.
+    public double lzX0 = 0, lzX1 = 11, lzY0 = 96, lzY1 = 120;
 
     // ================================================================ building scenarios
 

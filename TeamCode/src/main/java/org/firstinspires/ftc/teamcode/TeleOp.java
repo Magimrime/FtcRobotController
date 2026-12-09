@@ -3,16 +3,21 @@ package org.firstinspires.ftc.teamcode;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 
+import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
+import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.IMU;
 
 import org.firstinspires.ftc.robotcore.external.function.Consumer;
 import org.firstinspires.ftc.robotcore.external.function.Continuation;
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.stream.CameraStreamServer;
 import org.firstinspires.ftc.robotcore.external.stream.CameraStreamSource;
 
@@ -53,6 +58,14 @@ import java.util.concurrent.atomic.AtomicInteger;
  * It stays between 2600 and 3500 and is always a round multiple of 100. The hub holds the speed
  * using the motor encoder, so it stays the same as the battery runs down.
  *
+ * HEADING LOCK: press CIRCLE (either gamepad) and the robot turns itself so the launcher (the back,
+ * where the camera is) points at the middle of a HIVE CELL: the one whose AprilTags are closest to
+ * where it already points, so point roughly at the CELL you want first. The left stick still drives
+ * and strafes. The gamepad buzzes once when it is on target. If the tags go out of view it keeps
+ * the heading it had (IMU). Press CIRCLE again, or turn with the right stick, to let go. The
+ * "Heading lock" line on the screen says what it is doing. Once on target it only turns again when
+ * it is more than LOCK_RESTART degrees off, so it doesn't twitch.
+ *
  * To test one wheel at a time, use the "Robot Hardware Test" utility on the Driver Station.
  *
  * Camera (the Limelight on the back). There are two ways to see what it sees:
@@ -64,7 +77,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  *      Hub is on) and open  http://192.168.43.1:5800  in a browser. This is meant for practice:
  *      check the event rules before putting a laptop on the robot's Wi-Fi at a competition.
  * The "Camera" line on the screen says whether the picture is coming. With no camera, or with
- * the camera unplugged, everything else works exactly as before.
+ * the camera unplugged, everything else works exactly as before (the heading lock then only holds
+ * the heading). After START the camera is switched to its AprilTag slot for the heading lock, so the
+ * live view shows the gray AprilTag picture with the tags boxed.
  *
  * Robot Configuration names:
  *   topleft, topright, bottomleft, bottomright   wheel motors, Control Hub motor ports 0-3
@@ -74,6 +89,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   rightfeeder                                  intake servo, Expansion Hub servo 0
  *   servosiphon                                  siphon servo, Expansion Hub servo 1
  *   limelight                                    camera, Control Hub USB 3.0 port (optional)
+ *   imu                                          the Control Hub's own IMU (optional, heading lock)
  */
 // The annotation is written out in full because this class is itself called TeleOp.
 @com.qualcomm.robotcore.eventloop.opmode.TeleOp(name = "TeleOp", group = "Robot")
@@ -123,6 +139,31 @@ public class TeleOp extends LinearOpMode {
     private static final int LIVE_VIEW_PORT = 5800;         // the number after the colon in the browser address
     private static final String ROBOT_ADDRESS = "192.168.43.1";  // the Control Hub on its own Wi-Fi
 
+    // ---------------- HEADING LOCK (CIRCLE). See "HEADING LOCK" at the top and HeadingLock below. ----------------
+    private static final int PIPE_TAGS = 1;                 // Limelight slot that finds AprilTags (Auto3, Auto6 and the turret tests set it up)
+    private static final double LOCK_TRIM = 0.0;            // degrees: + = shots go further RIGHT (seen from behind the launcher, looking where it shoots)
+    private static final double LOCK_DEADBAND = 1.5;        // degrees: closer than this = on target, the robot stops turning
+    private static final double LOCK_RESTART = 3.0;         // degrees: once on target it only turns again when MORE than this off (no twitching)
+    private static final double LOCK_GAIN = 0.02;           // turn power per degree off (10 deg off = 0.2)
+    private static final double LOCK_MIN_POWER = 0.08;      // enough to get the robot turning at all
+    private static final double LOCK_MAX_POWER = 0.5;       // never turns faster than this while locked
+    private static final double LOCK_MAX_POWER_NO_IMU = 0.3; // gentler with the camera alone: its pictures come late
+    private static final double LOCK_LOST_SECONDS = 0.3;    // tags not in a picture for this long = out of view
+    private static final double LOCK_GIVE_UP_SECONDS = 1.5; // still more than 45 deg off after this long: it lets go (see "Lock check")
+    private static final double STICK_TAKES_OVER = 0.3;     // right stick pushed past this = the driver turns, the lock lets go
+    // Which way the camera's degrees go. +1 for a Limelight mounted the right way up. If the robot
+    // turns AWAY from the tags, the lock finds out by itself, uses -1 and says so on the "Lock check"
+    // line: then write -1 here.
+    private static final int CAMERA_SIGN = +1;
+    // The Control Hub, as mounted on the robot (the same as Auto2-Auto6).
+    private static final RevHubOrientationOnRobot.LogoFacingDirection HUB_LOGO = RevHubOrientationOnRobot.LogoFacingDirection.UP;
+    private static final RevHubOrientationOnRobot.UsbFacingDirection HUB_USB = RevHubOrientationOnRobot.UsbFacingDirection.FORWARD;
+    // HIVE tags 30-45, 4 per CELL in a row, this many inches along the row from the CELL's middle.
+    private static final double[] TAG_PLACE = {-6.5, -2.75, 2.75, 6.5};
+    private static final String[] CELLS = {"RED SCORING", "RED AUDIENCE", "BLUE AUDIENCE", "BLUE SCORING"};
+    // The camera's slot is changed from two places (the picture before START, the lock after): one at a time.
+    private static final Object PIPELINE_SWITCH = new Object();
+
     @Override
     public void runOpMode() {
         DcMotor topLeft = hardwareMap.get(DcMotor.class, "topleft");
@@ -161,18 +202,26 @@ public class TeleOp extends LinearOpMode {
 
         // Camera: starts fetching its picture in the background. Nothing here waits for the camera.
         CameraView camera = new CameraView(hardwareMap);
+        // Heading lock (CIRCLE): the camera's AprilTags + the Control Hub IMU. Either may be missing.
+        HeadingLock lock = new HeadingLock(hardwareMap);
 
         // Wait for START. The screen is redrawn the whole time so the Camera line stays true.
         while (opModeInInit()) {
             telemetry.addLine("Ready. Feeders, intake and flywheel start when the match starts.");
             telemetry.addLine("Hold R2 (right trigger) to run the siphon. Triangle / cross changes flywheel speed.");
             telemetry.addLine("L1 flips the feeders' direction. Jams: hold L2 to reverse the intake, hold R1 to reverse the siphon.");
+            telemetry.addLine("CIRCLE: heading lock, the launcher turns onto the HIVE tags (CIRCLE again or the right stick lets go).");
             telemetry.addData("Feeders", "plugged in at  %s", feederPorts);
             telemetry.addData("Camera", camera.status());
+            telemetry.addData("Lock check", lock.check());
             telemetry.update();
+            // A CIRCLE pressed now must not switch the lock on at START.
+            gamepad1.circleWasPressed();
+            gamepad2.circleWasPressed();
             sleep(50);
         }
         camera.matchStarted();
+        lock.matchStarted();
 
         // Everything that just spins for the whole match. The siphon is on R2, below.
         intake.setPower(INTAKE_POWER);
@@ -226,6 +275,25 @@ public class TeleOp extends LinearOpMode {
             double strafe = stick(gamepad1.left_stick_x, gamepad2.left_stick_x);
             double turn = stick(gamepad1.right_stick_x, gamepad2.right_stick_x);
 
+            // Heading lock: CIRCLE on either gamepad switches it on or off (the single | clears both
+            // presses). Turning with the right stick lets go of it: the driver always wins. While it
+            // is on, it does the turning and the left stick still drives and strafes.
+            if (gamepad1.circleWasPressed() | gamepad2.circleWasPressed()) {
+                lock.toggle();
+            }
+            if (lock.isOn() && Math.abs(turn) > STICK_TAKES_OVER) {
+                lock.letGo("right stick turned");
+            }
+            lock.update(Math.abs(forward) < 0.05 && Math.abs(strafe) < 0.05);
+            if (lock.isOn()) {
+                turn = lock.turnPower();
+            }
+            lock.turnSent(turn);
+            if (lock.justOnTarget()) {
+                gamepad1.rumble(200);  // one short buzz: aimed, you can shoot
+                gamepad2.rumble(200);
+            }
+
             // Mecanum: each wheel adds up what forward, strafe and turn ask of it (goBILDA / gm0).
             double fl = forward + strafe + turn;
             double fr = forward - strafe - turn;
@@ -246,6 +314,7 @@ public class TeleOp extends LinearOpMode {
             bottomLeft.setPower(bl);
             bottomRight.setPower(br);
 
+            telemetry.addData("Heading lock", lock.status());
             telemetry.addData("Sticks", "GP1 L(%+.2f,%+.2f) R(%+.2f)   GP2 L(%+.2f,%+.2f) R(%+.2f)",
                     gamepad1.left_stick_x, -gamepad1.left_stick_y, gamepad1.right_stick_x,
                     gamepad2.left_stick_x, -gamepad2.left_stick_y, gamepad2.right_stick_x);
@@ -257,9 +326,11 @@ public class TeleOp extends LinearOpMode {
             telemetry.addData("Flywheel", "%.0f RPM wanted, %.0f now   [triangle up, cross down, %.0f-%.0f]",
                     flywheelRpm, measuredRpm, FLYWHEEL_MIN_RPM, FLYWHEEL_MAX_RPM);
             telemetry.addData("Camera", camera.status());
+            telemetry.addData("Lock check", lock.check());
             telemetry.update();
         }
         camera.stop();
+        lock.stop();
     }
 
     /** The hub and port a servo has in the Robot Configuration, such as "Control Hub servo 0". */
@@ -332,10 +403,12 @@ public class TeleOp extends LinearOpMode {
 
         /** Runs in the background before START: keeps the newest picture of the Limelight's video. */
         private void read() {
-            try {
-                limelight.pipelineSwitch(CAMERA_PIPELINE);
-            } catch (Exception e) {
-                // The picture then comes from whichever pipeline the Limelight is on.
+            synchronized (PIPELINE_SWITCH) {  // not if START already came: the heading lock wants the AprilTag slot then
+                try {
+                    if (reading) limelight.pipelineSwitch(CAMERA_PIPELINE);
+                } catch (Exception e) {
+                    // The picture then comes from whichever pipeline the Limelight is on.
+                }
             }
             while (reading) {
                 HttpURLConnection connection = null;
@@ -541,6 +614,408 @@ public class TeleOp extends LinearOpMode {
                 // nothing useful to do
             }
         }
+    }
+
+    /**
+     * The heading lock (CIRCLE). It turns the robot so the launcher, on the back with the camera,
+     * points at the middle of a HIVE CELL. It only does the turning: the left stick still drives.
+     *
+     * How it aims. Every new camera picture says how many degrees the CELL's middle is from the
+     * middle of the picture. With the IMU, that becomes a heading to hold: the heading the robot had
+     * when the picture was TAKEN (pictures arrive a little late) plus those degrees. The IMU, which
+     * is far quicker than the camera, then steers onto that heading every loop. When the tags go out
+     * of view it keeps holding the last good heading. Pressed with no tags in view, it holds the
+     * heading the robot has until a CELL comes into view. Without an IMU it steers on the camera
+     * alone, more gently, and stops turning when the tags are out of view.
+     *
+     * No twitching: pressed when already within LOCK_RESTART degrees, it doesn't move at all. Once it
+     * gets within LOCK_DEADBAND it stops, and it only turns again when more than LOCK_RESTART off.
+     *
+     * Self-check. The wheels are the one thing known to turn the right way (the drivers use them
+     * every day), so it watches what happens while the robot is turned, by the lock or by the right
+     * stick. If the IMU says the robot turned the OTHER way, the IMU is set up wrong (HUB_LOGO /
+     * HUB_USB): it stops using it. If the tags move across the picture the wrong way, the camera's
+     * degrees run backward (CAMERA_SIGN): it uses the other sign. The "Lock check" line says so.
+     *
+     * Headings here are in degrees, + = turned left (counterclockwise, seen from above), as the IMU
+     * gives them. Turn power is + = right, like the right stick. The camera looks backward, so turning
+     * right moves the CELL left in its picture.
+     */
+    private static class HeadingLock {
+        private final Limelight3A limelight;  // null = no "limelight" in the Robot Configuration
+        private final IMU imu;                // null = no "imu": the camera steers alone
+        private volatile boolean running;     // false once the OpMode ends
+
+        private boolean on;
+        private int cell = -1;                // the CELL it locked onto (0-3, see CELLS); -1 = none yet
+        private double target = Double.NaN;  // heading to hold (IMU only)
+        private double error = Double.NaN;   // degrees still to turn, + = left; NaN = nothing to turn to
+        private double aimTx;                 // newest: degrees the CELL's middle is right of the picture's middle (LOCK_TRIM added)
+        private int tags;                     // how many of the CELL's 4 tags were in that picture
+        private long seenMs = -100000;        // when the locked CELL was last in a picture
+        private boolean onTarget;
+        private boolean buzzed;               // the "on target" buzz was given for this lock
+        private boolean buzzNow;
+        private long farSinceMs = -1;         // since when it has been more than 45 deg off
+        private double power;                 // turn power to send, + = right (as the right stick)
+        private String letGoWhy = "";         // why it let go the last time
+
+        private double heading = Double.NaN;  // IMU heading now (NaN = no IMU, or the IMU is not used)
+        // The last few IMU headings with their times, to know the heading when a picture was taken.
+        private final long[] pastMs = new long[64];
+        private final double[] pastHeading = new double[64];
+        private int pastNext, pastCount;
+
+        // The camera's pictures.
+        private double pictureTime = -1;      // Limelight time stamp of the last picture used
+        private int pictureSlot = -1;
+        private String pictureType = "";
+        private final double[] prevTagTx = new double[16];  // HIVE tags 30-45 in the last picture (NaN = not in it)
+        private long prevTakenMs;
+
+        // Self-check (see above). The turn power that went to the wheels, and since when it has kept its sign.
+        private double sent;
+        private long sentSinceMs = -1;        // -1 = not turning
+        private long stillSinceMs = -1;       // since when the left stick has been still (-1 = it is driving)
+        private double imuAgree, cameraAgree; // degrees seen turning the expected way (minus the other way)
+        private int cameraChecks;
+        private boolean imuWrong;
+        private int cameraSign = CAMERA_SIGN;
+
+        HeadingLock(HardwareMap hardwareMap) {
+            limelight = hardwareMap.tryGet(Limelight3A.class, CAMERA_NAME);
+            IMU found = hardwareMap.tryGet(IMU.class, "imu");
+            if (found != null) {
+                try {
+                    found.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(HUB_LOGO, HUB_USB)));
+                } catch (Exception e) {
+                    found = null;
+                }
+            }
+            imu = found;
+            java.util.Arrays.fill(prevTagTx, Double.NaN);
+        }
+
+        /** Call at START: the camera starts sending its pictures, from its AprilTag slot. */
+        void matchStarted() {
+            if (limelight == null) return;
+            running = true;
+            limelight.setPollRateHz(100);
+            limelight.start();
+            // Changing the slot waits for the camera to answer, so it is done in the background.
+            background("camera AprilTag slot", () -> {
+                for (int i = 0; i < 5 && running; i++) {
+                    synchronized (PIPELINE_SWITCH) {
+                        try {
+                            if (limelight.pipelineSwitch(PIPE_TAGS)) return;
+                        } catch (Exception e) {
+                            // try again
+                        }
+                    }
+                    try {
+                        Thread.sleep(1000);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                }
+            });
+        }
+
+        void stop() {
+            running = false;
+            if (limelight != null) limelight.stop();
+        }
+
+        boolean isOn() {
+            return on;
+        }
+
+        void toggle() {
+            if (on) {
+                letGo("CIRCLE");
+            } else {
+                on = true;
+                cell = -1;
+                target = heading;  // until a CELL is seen: hold the heading it has now (NaN without IMU)
+                onTarget = true;   // already within LOCK_RESTART: don't move at all
+                buzzed = false;
+                farSinceMs = -1;
+                letGoWhy = "";
+            }
+        }
+
+        void letGo(String why) {
+            on = false;
+            power = 0;
+            letGoWhy = why;
+        }
+
+        /** Turn power for this loop, + = right, like the right stick. */
+        double turnPower() {
+            return on ? power : 0;
+        }
+
+        /** True once per lock, the first time it is on target with the CELL in view. */
+        boolean justOnTarget() {
+            boolean now = buzzNow;
+            buzzNow = false;
+            return now;
+        }
+
+        /** Call every loop with the turn power that went to the wheels (lock or right stick), for the self-check. */
+        void turnSent(double turn) {
+            long now = System.currentTimeMillis();
+            if (Math.abs(turn) < 0.12) {
+                sentSinceMs = -1;
+            } else if (sentSinceMs < 0 || Math.signum(turn) != Math.signum(sent)) {
+                sentSinceMs = now;
+            }
+            sent = turn;
+        }
+
+        /** Has the robot been told to turn one way since before this time (+ 150 ms for it to get going)? */
+        private boolean turningSince(long ms) {
+            return sentSinceMs >= 0 && sentSinceMs + 150 <= ms;
+        }
+
+        /** Call every loop. still = the left stick is not driving (the camera check needs that). */
+        void update(boolean still) {
+            long now = System.currentTimeMillis();
+            if (!still) {
+                stillSinceMs = -1;
+            } else if (stillSinceMs < 0) {
+                stillSinceMs = now;
+            }
+            readImu(now);
+            readCamera(now);
+            if (!on) return;
+
+            boolean inView = cell >= 0 && now - seenMs < LOCK_LOST_SECONDS * 1000;
+            double maxPower;
+            if (!Double.isNaN(heading)) {
+                if (Double.isNaN(target)) target = heading;
+                error = wrap(target - heading);
+                maxPower = LOCK_MAX_POWER;
+            } else if (inView) {
+                error = -cameraSign * aimTx;  // no IMU: straight from the camera
+                maxPower = LOCK_MAX_POWER_NO_IMU;
+            } else {
+                error = Double.NaN;  // no IMU and no tags: nothing to turn to
+                maxPower = 0;
+            }
+            if (Double.isNaN(error)) {
+                power = 0;
+                return;
+            }
+
+            // On target: stop. Only turn again when clearly off (LOCK_RESTART), so it doesn't twitch.
+            double off = Math.abs(error);
+            if (onTarget && off > LOCK_RESTART) onTarget = false;
+            if (!onTarget && off < LOCK_DEADBAND) onTarget = true;
+            double size = onTarget ? 0 : Math.max(LOCK_MIN_POWER, Math.min(maxPower, LOCK_GAIN * off));
+            power = -Math.signum(error) * size;  // error + = needs a LEFT turn = right stick to the left
+
+            if (onTarget && inView && !buzzed) {
+                buzzed = true;
+                buzzNow = true;
+            }
+
+            // Safety: far off and not coming round: let go, don't spin.
+            if (off > 45) {
+                if (farSinceMs < 0) {
+                    farSinceMs = now;
+                } else if (now - farSinceMs > LOCK_GIVE_UP_SECONDS * 1000) {
+                    letGo("still more than 45 deg off after " + LOCK_GIVE_UP_SECONDS + " s");
+                }
+            } else {
+                farSinceMs = -1;
+            }
+        }
+
+        private void readImu(long now) {
+            if (imu == null || imuWrong) return;
+            double yaw = imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
+            if (Double.isNaN(yaw)) return;
+            // Self-check: turned right (power +), the heading must go DOWN.
+            if (!Double.isNaN(heading) && turningSince(now)) {
+                imuAgree = Math.min(20, imuAgree - Math.signum(sent) * wrap(yaw - heading));
+                if (imuAgree < -10) {  // 10 degrees the wrong way: this IMU set-up can't be used
+                    imuWrong = true;
+                    heading = Double.NaN;
+                    target = Double.NaN;
+                    return;
+                }
+            }
+            heading = yaw;
+            pastMs[pastNext] = now;
+            pastHeading[pastNext] = yaw;
+            pastNext = (pastNext + 1) % pastMs.length;
+            pastCount = Math.min(pastCount + 1, pastMs.length);
+        }
+
+        /** The IMU heading at a time in the recent past (the oldest one kept if it is older); NaN without IMU. */
+        private double headingAt(long ms) {
+            if (pastCount == 0 || Double.isNaN(heading)) return Double.NaN;
+            int i = (pastNext - 1 + pastMs.length) % pastMs.length;
+            for (int n = 1; n < pastCount && pastMs[i] > ms; n++) {
+                i = (i - 1 + pastMs.length) % pastMs.length;
+            }
+            return pastHeading[i];
+        }
+
+        private void readCamera(long now) {
+            if (limelight == null || !running) return;
+            LLResult result = limelight.getLatestResult();  // never waits
+            if (result == null || result.getTimestamp() == pictureTime) return;  // no new picture
+            pictureTime = result.getTimestamp();
+            pictureSlot = result.getPipelineIndex();
+            pictureType = String.valueOf(result.getPipelineType());
+            if (pictureSlot != PIPE_TAGS) return;
+            // When the picture was taken: it reached the Control Hub after the camera's own delays.
+            long takenMs = result.getControlHubTimeStamp() - Math.round(result.getCaptureLatency() + result.getTargetingLatency());
+            checkCamera(now, result, takenMs);
+            if (!result.isValid()) return;
+
+            double[] middle = new double[4];
+            int[] count = new int[4];
+            cellMiddles(result, middle, count);
+            int use = on ? cell : -1;
+            if (use < 0) {  // none picked yet: the CELL closest to where the launcher points
+                for (int c = 0; c < 4; c++) {
+                    if (count[c] > 0 && (use < 0 || Math.abs(middle[c] + LOCK_TRIM) < Math.abs(middle[use] + LOCK_TRIM))) {
+                        use = c;
+                    }
+                }
+            }
+            if (!on || use < 0 || count[use] == 0) return;  // the locked CELL isn't in this picture
+            cell = use;
+            tags = count[use];
+            aimTx = middle[use] + LOCK_TRIM;
+            seenMs = now;
+            double takenHeading = headingAt(takenMs);
+            if (!Double.isNaN(takenHeading)) {
+                target = takenHeading - cameraSign * aimTx;
+            }
+        }
+
+        /**
+         * Self-check of CAMERA_SIGN: while the robot is turned with the left stick still, the tags
+         * must move across the picture the opposite way to the turn (turning right moves them left).
+         * Each tag seen in two pictures in a row counts. 8 degrees the wrong way: use the other sign.
+         */
+        private void checkCamera(long now, LLResult result, long takenMs) {
+            double[] tagTx = new double[16];
+            java.util.Arrays.fill(tagTx, Double.NaN);
+            if (result.isValid()) {
+                for (LLResultTypes.FiducialResult tag : result.getFiducialResults()) {
+                    int id = tag.getFiducialId();
+                    if (id >= 30 && id <= 45) tagTx[id - 30] = tag.getTargetXDegrees();
+                }
+            }
+            boolean still = stillSinceMs >= 0 && stillSinceMs + 300 <= prevTakenMs;
+            if (still && turningSince(prevTakenMs) && takenMs > prevTakenMs && takenMs - prevTakenMs < 250) {
+                double moved = 0;
+                int n = 0;
+                for (int i = 0; i < 16; i++) {
+                    if (!Double.isNaN(tagTx[i]) && !Double.isNaN(prevTagTx[i])) {
+                        moved += tagTx[i] - prevTagTx[i];
+                        n++;
+                    }
+                }
+                if (n > 0) {
+                    cameraAgree = Math.min(20, cameraAgree - cameraSign * Math.signum(sent) * moved / n);
+                    cameraChecks++;
+                    if (cameraChecks >= 4 && cameraAgree < -8) {
+                        cameraSign = -cameraSign;
+                        cameraAgree = 0;
+                        cameraChecks = 0;
+                        if (on && !Double.isNaN(target) && cell >= 0) {
+                            target -= 2 * cameraSign * aimTx;  // the heading it was holding was mirrored: put it right
+                        }
+                    }
+                }
+            }
+            System.arraycopy(tagTx, 0, prevTagTx, 0, 16);
+            prevTakenMs = takenMs;
+        }
+
+        /** The "Heading lock" line on the screen. */
+        String status() {
+            if (!on) {
+                return "off   (CIRCLE: launcher onto the HIVE tags)" + (letGoWhy.isEmpty() ? "" : "   let go: " + letGoWhy);
+            }
+            long now = System.currentTimeMillis();
+            boolean inView = cell >= 0 && now - seenMs < LOCK_LOST_SECONDS * 1000;
+            String off = Double.isNaN(error) ? "" : String.format("%.1f deg off, ", Math.abs(error));
+            String doing = Double.isNaN(error) ? "not turning" : onTarget ? "ON TARGET" : "turning " + (error > 0 ? "left" : "right");
+            String slot = limelight == null ? "   (no camera: only holds the heading)"
+                    : pictureSlot < 0 ? "   (no pictures from the camera yet)"
+                    : pictureSlot != PIPE_TAGS ? "   (camera on slot " + pictureSlot + ", switching to its AprilTag slot " + PIPE_TAGS + ")"
+                    : !pictureType.isEmpty() && !pictureType.contains("fiducial")
+                        ? "   (camera slot " + PIPE_TAGS + " is \"" + pictureType + "\", not AprilTags: run Auto6's INIT once)"
+                    : "";
+            if (inView) {
+                return String.format("ON  %s CELL, %d of 4 tags, %s%s", CELLS[cell], tags, off, doing) + slot;
+            }
+            if (Double.isNaN(heading)) {
+                return "ON  no tags in view: waiting (no IMU to hold a heading)" + slot;
+            }
+            String what = cell < 0 ? "no HIVE tags seen yet" : String.format("%s CELL out of view %.1f s", CELLS[cell], (now - seenMs) / 1000.0);
+            return "ON  " + what + ": holding the heading (IMU), " + off + doing + slot;
+        }
+
+        /** The "Lock check" line: what the lock has to work with, and what the self-check found. */
+        String check() {
+            String imuPart = imu == null ? "NO \"imu\": the camera steers alone"
+                    : imuWrong ? "IMU turned the WRONG WAY, not used (check HUB_LOGO / HUB_USB)"
+                    : imuAgree > 5 ? "IMU ok" : "IMU found";
+            String cameraPart = limelight == null ? "NO \"" + CAMERA_NAME + "\": it can only hold the heading"
+                    : cameraSign != CAMERA_SIGN ? "camera degrees ran BACKWARD: using " + cameraSign
+                        + ", write " + cameraSign + " for CAMERA_SIGN in TeleOp.java"
+                    : cameraChecks >= 4 && cameraAgree > 0 ? "camera ok"
+                    : "camera found (turn with tags in view and the left stick still to check it)";
+            return imuPart + ".  " + cameraPart;
+        }
+    }
+
+    /**
+     * For each CELL (0-3): how many of its 4 tags are in the picture, and the degrees its middle is
+     * right of the picture's middle. The middle comes from the line through the CELL's tags (their
+     * degrees against their place along the row) followed back to place 0, so seeing only one end of
+     * the row still gives the middle. With one tag it is that tag. Same as the turret tests.
+     */
+    private static void cellMiddles(LLResult result, double[] middle, int[] count) {
+        double[] sumPlace = new double[4], sumTx = new double[4], sumPP = new double[4], sumPT = new double[4];
+        for (LLResultTypes.FiducialResult tag : result.getFiducialResults()) {
+            int id = tag.getFiducialId();
+            if (id < 30 || id > 45) continue;  // not a HIVE tag
+            int c = (id - 30) / 4;
+            double place = TAG_PLACE[(id - 30) % 4];
+            double tx = tag.getTargetXDegrees();
+            count[c]++;
+            sumPlace[c] += place;
+            sumTx[c] += tx;
+            sumPP[c] += place * place;
+            sumPT[c] += place * tx;
+        }
+        for (int c = 0; c < 4; c++) {
+            middle[c] = Double.NaN;
+            if (count[c] == 0) continue;
+            double meanPlace = sumPlace[c] / count[c], meanTx = sumTx[c] / count[c];
+            double spread = sumPP[c] - count[c] * meanPlace * meanPlace;
+            middle[c] = meanTx;
+            if (spread > 1e-6) {  // 2 or more tags: follow the row back to its middle
+                double slope = (sumPT[c] - count[c] * meanPlace * meanTx) / spread;
+                middle[c] = meanTx - slope * meanPlace;
+            }
+        }
+    }
+
+    /** An angle in degrees, brought into -180..180. */
+    private static double wrap(double degrees) {
+        while (degrees > 180) degrees -= 360;
+        while (degrees <= -180) degrees += 360;
+        return degrees;
     }
 
     /** Runs something on its own thread, one that never keeps the app alive. */

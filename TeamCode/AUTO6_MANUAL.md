@@ -19,7 +19,7 @@ For a driver who has never run it. The same steps are on the one-page card below
    * **Camera** starts with **OK**. A WARNING: check the alliance and the tile.
    * The **SHOOT** line says `it will shoot from here`. `!! NO tag ...`: the camera does not see the CELL behind the robot, and **it will not shoot at a CELL it cannot see**.
    * **Up** says **CAN'T TELL** or the wrong CELL: press **SQUARE** until it shows the CELL that is really up.
-   * **Odometry** says **WHEEL ENCODERS** (the default), or **PINPOINT READY** if you picked the Pinpoint with CROSS (X).
+   * **Odometry** says **WHEEL ENCODERS** (the default), or **PINPOINT pods + hub IMU heading READY** if you picked the Pinpoint with CROSS (X).
 5. **START**, hands off. **STOP** stops it at any time. TeleOp is selected for you afterwards.
 
 Everything below is detail: setup, what the robot does, and what each message means.
@@ -136,7 +136,7 @@ If nothing is pressed, Auto6 uses RED, AUDIENCE WALL, CAMERA, WHEEL ENCODERS. Th
 ### Wheel encoders or Pinpoint (CROSS)
 
 * **WHEEL ENCODERS** (default): the position comes from the four drive-wheel encoders, the heading from the Control Hub IMU. This is Auto5's odometry. Mecanum wheels slip, most of all sideways, so the position drifts more: in the simulator about 3 in. over a match with normal noise.
-* **PINPOINT**: the position comes from the Pinpoint's two pods, the heading from its own IMU. More exact (about 1 in. in the simulator), but only if the pods are set up right (1b).
+* **PINPOINT**: the position comes from the Pinpoint's two pods, the heading from the Control Hub IMU (since 2026-12-09, `PINPOINT_HEADING_FROM_HUB`; the Pinpoint's own gyro is the spare). More exact (about 1 in. in the simulator), but only if the pods are set up right (1b). Why not the Pinpoint's own heading: on this robot it counted a half turn 2 % too long, jumped 10.8° at a hard stop and read 266.2° flat in the GARDEN corner where the hub IMU read 269.8° (run logs 14 and 15).
 * Each press of CROSS flips it. The `CROSS (X) position by:` line and the **Odometry** line show the pick.
 * Whichever is picked, the other one is still read: the **Pinpoint** line during AUTO shows `pods / wheels`, and the run log has both, so one run tells you whether they agree.
 
@@ -197,7 +197,7 @@ Check from top to bottom:
 4. **PLAN**: the steps and the time they should take. The step the `@` preview is in stands in `[brackets]`.
 5. **SHOOT**: `it sees N of the ... CELL's 4 tags: it will shoot from here`. `!! NO tag ... in view` means it will not shoot from this spot: normal when that CELL is down (it goes to the other one); if that CELL is up, turn the robot's back to it. `!! NO LIMELIGHT` / `no pictures` means it will not shoot at all.
 6. **Camera**: should start with **OK**. A **WARNING** means check the alliance and the spot (section 6).
-7. **Odometry**: **WHEEL ENCODERS + hub IMU** by default. After CROSS (X) it should say **PINPOINT READY**. The title at the very top says the same: `AUTO6 LIMELIGHT + WHEEL ENCODERS` or `+ PINPOINT`.
+7. **Odometry**: **WHEEL ENCODERS + hub IMU** by default. After CROSS (X) it should say **PINPOINT pods + hub IMU heading READY**. The title at the very top says the same: `AUTO6 LIMELIGHT + WHEEL ENCODERS` or `+ PINPOINT`.
 8. **Turret**: should say **OFF: held still**.
 9. **Heading** and **hub tilt**: on a flat floor the tilt is `+0 +0`.
 
@@ -324,6 +324,7 @@ The `odometry` column says PINPOINT or WHEELS for each row. Look for `PINPOINT O
 | `FIX_PIPELINE` | true | false = never write to the Limelight, only report what is wrong |
 | `CAMERA_BACK`, `CAMERA_HEIGHT`, `CAMERA_PITCH` | 8 in., 8 in., 15 deg (guesses, not measured) | where the Limelight sits: behind the robot's middle, above the floor, tilted up |
 | `PINPOINT_DEFAULT` | false | what it starts with before CROSS is pressed: false = wheel encoders, true = Pinpoint |
+| `PINPOINT_HEADING_FROM_HUB` | true | with the Pinpoint picked: true = heading from the Control Hub IMU, the pods only say how far it rolled; false = the Pinpoint's own heading |
 | `PREVIEW_ROUTE` | true | the `@` that drives the planned route on the INIT map. false = only the dotted route |
 | `PREVIEW_SPEED` | 3 | how many times faster than the plan the preview runs (29 s plan = about 10 s) |
 | `STRAFE_FACTOR` | 0.9 (guess) | wheel encoders only: how much of a sideways move the wheels really make. Strafe 48 in. by the screen, measure with a tape, set measured / 48 |
@@ -345,4 +346,5 @@ After changing any of these, build and install the app again.
 * 2026-12-09, measured on the robot by pushing it by hand: **the two pods were plugged into each other's ports on the Pinpoint** (the X port had the sideways pod). The Pinpoint took backing off the wall for a sideways slide, and the robot "corrected" sideways: that was the "moves too far to one side". The two cables were swapped at the Pinpoint that evening (X port = forward pod now), and pushed again each pod counted the other way round in its new port, so the settings are `X_POD_DIRECTION = FORWARD`, `Y_POD_DIRECTION = REVERSED`. Check on the Pods line in INIT after any re-plugging: forward one tile (intake end leading), X up by about 12,100; one tile to its left, Y up by about 12,100. **Until that check and one run on the wheel encoders pass (the run log compares the Pinpoint with the wheels), leave Auto6 on the wheel encoders (don't press CROSS).** Pinpoint Test needs the same two directions.
 * 2026-12-09: positioning is a pick in INIT, CROSS (X): wheel encoders (the default now) or Pinpoint. **Simulator only**, 48 matches each with normal noise: wheel encoders 28.8 points on average and about 3 in. of position error, Pinpoint 34.9 points and 1 in. With the wheel encoders 6 of 72 normal-noise matches touched the midline by up to 1 in. at the far wall (the gap there is tight, see `FAR_SHOT_X`); `STRAFE_FACTOR` is a guess until measured.
 * The camera's `CAMERA_HEIGHT` / `CAMERA_PITCH` are still guesses. If the Limelight's mount or tilt changed, the heights on the **Up** line change too: check that line in INIT against the real HIVE, and use SQUARE if it is wrong.
-* Pinpoint pod offsets (1b) are an **estimate** since 2026-12-09: forward pod 79 mm left of the middle, sideways pod 176 mm behind it. With the offsets at 0, a run on the wheel encoders (log 14) showed the Pinpoint moving 13 in. in a half turn on the spot and 21 in. off at the GARDEN corner; with the estimate that falls to about 6 in. **Spin test to measure them:** in INIT read the Pods line, turn the robot 5 full turns to its left by hand on the spot (same place, same way round at the end), read it again: X offset = -(change of X) / 625, Y offset = +(change of Y) / 625. In the same log the Pinpoint also read 5 to 10 in. of backward movement on long sideways legs that the wheels did not: not explained yet (the robot may really drift back while it strafes).
+* Pinpoint pod offsets (1b), 2026-12-09: forward pod 79 mm left of the middle, sideways pod 176 mm behind it, fitted from run log 14's half turn (with the offsets at 0 the Pinpoint moved 13 in. in that turn and was 21 in. off at the GARDEN corner). Checked by run log 15 with the offsets in: in the half turn the wheels moved 1.18 in. and the Pinpoint 1.20 in., 2 mm left to correct. **Spin test, for after any change to the pods:** in INIT read the Pods line, turn the robot 5 full turns to its left by hand on the spot, read it again: with right offsets the Odometry X / Y come back; with the offsets at 0, X offset = -(change of X) / 625, Y offset = +(change of Y) / 625.
+* 2026-12-09, run logs 14 and 15 (driven on the wheel encoders, the Pinpoint logged alongside): **the robot really drifts backward when it strafes** (6 to 8 in. on the 35 in. lane leg), and the wheels cannot see it. In log 15 it reached the GARDEN wall early, the wheels crept on for 4 s ("line TIMED OUT after 5.29 s") and AUTO ended before the second volley and the park. The pods saw the wall at once. With the pods + the hub IMU heading that run would have been 1.7 in. off at the GARDEN corner after 250 in. of driving; the wheels were 7.6 in. off. **Not yet driven on the robot with the Pinpoint picked.**

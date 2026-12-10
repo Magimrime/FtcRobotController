@@ -520,7 +520,17 @@ public class Auto6 extends LinearOpMode {
     // counting, so Auto5 pushed till odometry got 3 in. "past" the wall or 0.6 s without progress). Within
     // WALL_NEAR in. of the end of the push, WALL_STALL s without progress = on the wall: done (saves ~0.4 s a push).
     static final double WALL_NEAR = 8, WALL_STALL = 0.2;
-    static final double HUB_IMU_EVERY = 0.1;  // s: with the Pinpoint in use, the Control Hub IMU is only read this often (a spare)
+    static final double HUB_IMU_EVERY = 0.1;  // s: with the Pinpoint's own heading in use, the Control Hub IMU is only read this often (a spare)
+    // WITH THE PINPOINT PICKED, WHICH HEADING? true = the Control Hub IMU says which way the robot points and
+    // the Pinpoint's two pods say how far it rolled (forward and sideways); the Pinpoint's own gyro is the
+    // spare. false = the Pinpoint's own heading (the Control Hub IMU the spare), as before 2026-12-09.
+    // Why true: in the run logs of 2026-12-09 (auto6-log-14, 15, driven on the wheels, the Pinpoint logged
+    // alongside) the Pinpoint's heading counted the half turn 2 % too long (182.1 deg against the hub's 178.6),
+    // jumped 10.8 deg at the hard stop after the long drive and stayed there, and read 266.2 flat in the
+    // GARDEN corner (truth 270, hub IMU 269.8). Its position follows its heading, so it ended 6 in. off; the
+    // same pod moves turned by the hub IMU's heading landed 1.7 in. from the corner after 250 in. of driving
+    // (the wheels: 7.6 in. off).
+    static final boolean PINPOINT_HEADING_FROM_HUB = true;
 
     // ================================================================ THE TURRET: OFF
     // "turretspinner" turns the turret on the turret test OpModes. Auto6 never turns it: it is held still
@@ -658,6 +668,8 @@ public class Auto6 extends LinearOpMode {
     boolean usingPinpoint;   // this loop's move came from the Pinpoint (false: from the wheels)
     boolean pinSynced;       // pinX / pinY / pinH hold a good reading to measure the next move from
     double pinX, pinY, pinH, pinTurn;  // its last good reading (inches, inches, degrees); our heading = pinH + pinTurn
+    double pinHBefore;       // its heading one good reading earlier (the pods' move is turned back by the middle of the two)
+    boolean hubHeads;        // this loop's heading came from the Control Hub IMU although the Pinpoint is in use
     String pinStatus = "not configured", pinNote = "";
     int pinSkipped;          // readings skipped (not READY, or a jump no robot can drive)
     final ElapsedTime pinTimer = new ElapsedTime();
@@ -1736,7 +1748,7 @@ public class Auto6 extends LinearOpMode {
             add(r, "%.2f", intakeCmd);
             add(r, "%.2f", siphonCmd);
             // which odometry moved the robot this loop, and the Pinpoint's own numbers (its own frame, from INIT)
-            add(r, "%s", usingPinpoint ? "pinpoint" : "wheels");
+            add(r, "%s", usingPinpoint ? (hubHeads ? "pinpoint pods + hub imu" : "pinpoint") : "wheels");
             add(r, "%.2f", pinX);
             add(r, "%.2f", pinY);
             add(r, "%.1f", pinH);
@@ -2721,6 +2733,7 @@ public class Auto6 extends LinearOpMode {
         if (!pinSynced) {
             pinTurn = heading - h;  // the first good reading (or good again after a bad patch): carry on from our heading now
         }
+        pinHBefore = pinSynced ? pinH : h;
         pinX = x;
         pinY = y;
         pinH = h;
@@ -2769,20 +2782,23 @@ public class Auto6 extends LinearOpMode {
         }
         boolean pin = usePinpoint && pinMoved != null && !pinpointOff;  // not picked (CROSS): read and logged, moves nothing
 
-        // THE CONTROL HUB IMU: the heading when the Pinpoint can't; a spare, read now and then, when it can.
-        if (imu != null && (!pin || imuTimer.seconds() >= HUB_IMU_EVERY)) {
+        // THE CONTROL HUB IMU: the heading on the wheels, and with the Pinpoint too when PINPOINT_HEADING_FROM_HUB
+        // (the pods then only say how far); else a spare, read now and then.
+        double headingBefore = heading;
+        boolean hubLeads = !pin || PINPOINT_HEADING_FROM_HUB;  // the hub IMU is the heading, if it works
+        if (imu != null && (hubLeads || imuTimer.seconds() >= HUB_IMU_EVERY)) {
             imuTimer.reset();
             YawPitchRollAngles angles = imu.getRobotYawPitchRollAngles();
             double yaw = angles.getYaw(AngleUnit.DEGREES);
             hubPitch = angles.getPitch(AngleUnit.DEGREES);
             hubRoll = angles.getRoll(AngleUnit.DEGREES);
             boolean hubOnEdge = !(Math.abs(hubPitch) <= HUB_EDGE);
-            if (pin) {
+            if (!hubLeads) {
                 startHeading = pinH + pinTurn - yaw;  // lined up with the Pinpoint, ready to take over without a jump
             } else {
                 heading = startHeading + yaw;
             }
-            if (!pin && yaw == lastYaw && hubPitch == lastPitch && hubRoll == lastRoll) {
+            if (hubLeads && yaw == lastYaw && hubPitch == lastPitch && hubRoll == lastRoll) {
                 imuStuckInches += Math.abs(forward) + Math.abs(sideways);
             } else {
                 imuStuckInches = 0;
@@ -2794,9 +2810,10 @@ public class Auto6 extends LinearOpMode {
                 if (hubOnEdge) {
                     imu = null;
                     imuNote = "Hub isn't mounted the way HUB_LOGO / HUB_USB say: fix them. Heading from the " + (pin ? "Pinpoint" : "wheels");
+                    heading = headingBefore;  // (this reading is not to be trusted either)
                 } else if (imuStuckInches > IMU_STUCK) {
                     imu = null;
-                    imuNote = "IMU has stopped working. Heading from the wheels";
+                    imuNote = "IMU has stopped working. Heading from the " + (pin ? "Pinpoint" : "wheels");
                 } else if (!pin && !turning && Math.abs(wrapDegrees(heading - wheelHeading)) > 25) {
                     wheelHeading = heading;
                     wheelFixes++;
@@ -2806,7 +2823,11 @@ public class Auto6 extends LinearOpMode {
                 imuNote = hubOnEdge ? "WARNING: the hub isn't mounted the way HUB_LOGO / HUB_USB say" : "";
             }
         }
-        if (pin) {
+        hubHeads = pin && PINPOINT_HEADING_FROM_HUB && imu != null;
+        if (hubHeads) {
+            pinTurn = heading - pinH;  // the Pinpoint's own heading lined up with ours, ready to take over without a jump
+            wheelHeading = heading;
+        } else if (pin) {
             heading = pinH + pinTurn;
             wheelHeading = heading;  // the wheels' own heading carries on from here if they have to take over
         } else if (imu == null) {
@@ -2816,10 +2837,22 @@ public class Auto6 extends LinearOpMode {
         double wheelX = forward * Math.cos(h) + sideways * Math.sin(h);  // the wheels' move, "our side"
         double wheelY = forward * Math.sin(h) - sideways * Math.cos(h);
         if (pin && !(turning && TURN_POSITION_FROM_WHEELS)) {
-            // the Pinpoint's move, turned from its numbers into ours
-            double r = Math.toRadians(pinTurn);
-            double moveX = pinMoved[0] * Math.cos(r) - pinMoved[1] * Math.sin(r);
-            double moveY = pinMoved[0] * Math.sin(r) + pinMoved[1] * Math.cos(r);
+            double moveX, moveY;
+            if (hubHeads) {
+                // What the pods rolled, forward and to the left: the Pinpoint's move turned back by ITS heading
+                // (the middle of this reading and the last). Then laid along OUR heading, the hub IMU's.
+                double a = Math.toRadians(pinHBefore + wrapDegrees(pinH - pinHBefore) / 2);
+                double podF = pinMoved[0] * Math.cos(a) + pinMoved[1] * Math.sin(a);
+                double podL = -pinMoved[0] * Math.sin(a) + pinMoved[1] * Math.cos(a);
+                double m = Math.toRadians(headingBefore + wrapDegrees(heading - headingBefore) / 2);
+                moveX = podF * Math.cos(m) - podL * Math.sin(m);
+                moveY = podF * Math.sin(m) + podL * Math.cos(m);
+            } else {
+                // the Pinpoint's move, turned from its numbers into ours
+                double r = Math.toRadians(pinTurn);
+                moveX = pinMoved[0] * Math.cos(r) - pinMoved[1] * Math.sin(r);
+                moveY = pinMoved[0] * Math.sin(r) + pinMoved[1] * Math.cos(r);
+            }
             posX += moveX;
             posY += moveY;
             pinErrX += moveX - wheelX;
@@ -2907,7 +2940,8 @@ public class Auto6 extends LinearOpMode {
         if (pinpointOff) {
             return "WHEELS + IMU: " + pinNote;
         }
-        return String.format(Locale.US, "PINPOINT %s, %.0f readings a second%s", pinStatus, pinpoint.getFrequency(),
+        return String.format(Locale.US, "PINPOINT pods%s %s, %.0f readings a second%s",
+                PINPOINT_HEADING_FROM_HUB && imu != null ? " + hub IMU heading" : " + its own heading", pinStatus, pinpoint.getFrequency(),
                 usingPinpoint || !opModeIsActive() ? "" : " (not answering: wheels for now)");
     }
 
@@ -3245,7 +3279,7 @@ public class Auto6 extends LinearOpMode {
             telemetry.addLine("  " + fixNote);
         }
         telemetry.addData("Heading", "from the %s   hub IMU %s   hub tilt %+.0f %+.0f",
-                usingPinpoint ? "Pinpoint" : imu != null ? "hub IMU" : "wheels", imu != null ? String.format(Locale.US, "says %+5.1f",
+                usingPinpoint && !hubHeads ? "Pinpoint" : imu != null ? "hub IMU" : "wheels", imu != null ? String.format(Locale.US, "says %+5.1f",
                         wrapDegrees(startHeading + lastYaw)) : "OFF", hubPitch, hubRoll);
         if (!imuNote.isEmpty()) {
             telemetry.addLine("  " + imuNote);

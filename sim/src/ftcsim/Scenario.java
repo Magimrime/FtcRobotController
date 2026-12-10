@@ -171,7 +171,9 @@ public class Scenario implements Cloneable {
     public boolean podMountBackX = false, podMountBackY = true;
     public boolean podDeadX = false, podDeadY = false;  // a pod not touching the floor: counts nothing
     public double pinImuDrift = 0.004;          // deg/s drift of the Pinpoint's own IMU
-    public double pinImuScale = 0.0005;         // fraction of turn it reads too much
+    // fraction of turn it reads too much. The robot's own Pinpoint, 2026-12-09 (auto6-log-14, 15): a half
+    // turn read 182.1 / 182.2 deg against the hub IMU's 178.6 / 179.7, about 2 % (was 0.0005 here, a guess).
+    public double pinImuScale = 0.02;
     public double pinFailAt = -1, pinFailLen = 1e9;  // match second the Pinpoint stops answering (status pinFailKind), for this long
     public String pinFailKind = "FAULT_BAD_READ";
     public double pinJumpAt = -1, pinJumpIn = 30;    // match second of ONE garbage reading this many inches off

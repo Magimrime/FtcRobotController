@@ -450,8 +450,12 @@ public class Auto6 extends LinearOpMode {
     // degrees, looking each time, to find the HIVE again before it decides or aims.
     static final double SCAN_STEP = 15, SCAN_MAX = 30;
     static final double HEADING_OFF = 4;    // degrees: further off its heading than this, it turns back before driving
-    static final RevHubOrientationOnRobot.LogoFacingDirection HUB_LOGO = RevHubOrientationOnRobot.LogoFacingDirection.UP;
-    static final RevHubOrientationOnRobot.UsbFacingDirection HUB_USB = RevHubOrientationOnRobot.UsbFacingDirection.FORWARD;
+    // HOW THE CONTROL HUB IS MOUNTED. Jin's photo of 2026-12-09: upright on the robot's LEFT side tower, the
+    // REV logo facing the robot's own left, the USB ports pointing UP. Until then this said UP / FORWARD (a
+    // hub lying flat), the tilt check below took the upright hub for a wrong mounting and switched the IMU
+    // off at START in every run (logs 1 to 17: the heading came from the wheels, or the Pinpoint's gyro).
+    static final RevHubOrientationOnRobot.LogoFacingDirection HUB_LOGO = RevHubOrientationOnRobot.LogoFacingDirection.LEFT;
+    static final RevHubOrientationOnRobot.UsbFacingDirection HUB_USB = RevHubOrientationOnRobot.UsbFacingDirection.UP;
     static final double HUB_EDGE = 70, IMU_STUCK = 100;
 
     // ================================================================ THE PINPOINT (goBILDA odometry computer)

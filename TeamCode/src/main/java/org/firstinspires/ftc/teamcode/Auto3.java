@@ -109,7 +109,9 @@ public class Auto3 extends LinearOpMode {
     static final boolean CAMERA_TURNS = true;   // false = the camera only reports on the screen, the robot never turns to it
     static final String CAMERA_NAME = "limelight";  // its name in the Robot Configuration
     static final int PIPE_TAGS = 1;              // the Limelight pipeline that finds AprilTags
-    static final double TAG_EXPOSURE = 1500, TAG_GAIN = 30;  // Limelight settings for that pipeline, as in Auto4
+    // The brightness of that pipeline (exposure, gain, black level) is NOT set here: it is stored on
+    // the camera and tuned with Camera Detection's TAG TUNER. (This file used to write exposure 1500
+    // and gain 30 at every INIT, which undid any tuning.)
     // How small a tag the Limelight still finds: it shrinks the picture by this before it searches it.
     // 1 = not shrunk = finds tags about twice as far (or as sideways) as 2, at about 45 instead of
     // 55 pictures a second. The camera can't turn and the robot stands still to look, so range wins.
@@ -785,8 +787,7 @@ public class Auto3 extends LinearOpMode {
             // Like Auto4: make pipeline PIPE_TAGS the AprilTag finder for the 3.25 in. (82.55 mm) HIVE
             // tags. The Limelight stays on that pipeline for the whole of Auto3.
             String type = makePipeline(PIPE_TAGS, "pipe_fiducial", "{\"desc\":\"tags\",\"fiducial_size\":82.55,"
-                    + "\"exposure\":" + TAG_EXPOSURE + ",\"sensor_gain\":" + TAG_GAIN
-                    + ",\"fiducial_resdiv\":" + TAG_DOWNSCALE + "}");
+                    + "\"fiducial_resdiv\":" + TAG_DOWNSCALE + "}");
             if (!"pipe_fiducial".equals(type)) {
                 cameraSetup = "Limelight pipeline " + PIPE_TAGS + " is \"" + type + "\", NOT pipe_fiducial: no tags will be found";
             }

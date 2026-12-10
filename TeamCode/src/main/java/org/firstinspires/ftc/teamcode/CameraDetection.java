@@ -39,9 +39,35 @@ import java.util.TreeSet;
  *   - YELLOW POLLEN, RED NECTAR and BLUE NECTAR (how many, where the biggest one is, roughly how far)
  *
  * HOW TO USE: pick "Camera Detection" (TeleOp list), press INIT, read the screen. START is not
- * needed: the screen is the same before and after START.
+ * needed: the screen is the same before and after START. It starts on the TAGS look (START_ON_TAGS).
+ * Buttons (either gamepad, PlayStation names as on our REV gamepads):
  *   dpad left / right   change the LOOK: ALL -> TAGS -> YELLOW -> RED -> BLUE -> ALL ...
- *   Y                   show the settings the camera has stored for the look it is on (Y again = back)
+ *   TRIANGLE            show the settings the camera has stored for the look it is on (again = back)
+ *   on the TAGS look:   the TAG TUNER buttons, see below
+ *
+ * THE TAG TUNER (TAGS look), for "the tags are in the picture but the camera does not find them".
+ * The camera finds a tag only when the black and the white squares of the tag are clearly different
+ * in its picture. Too dark (or too bright) and both turn into the same grey. The tuner shows how
+ * bright the picture is and which tags the camera finds, and changes the picture settings of the
+ * tag slot ON THE CAMERA:
+ *   dpad up / down   EXPOSURE longer / shorter: how long each picture is lit. Longer = brighter, but the
+ *                    picture smears while the robot turns (over about 15 ms it shows).
+ *   R1 / L1          GAIN up / down: brightens the picture electronically. Brighter, but grainier.
+ *   R2 / L2          BLACK LEVEL up / down: higher = darker shadows. Limelight says 0 for AprilTags.
+ *   SQUARE           DETECTOR DOWNSCALE 1 -> 1.5 -> 2 -> 3 -> 4 -> 1: 1 finds the smallest (furthest) tags.
+ *   CROSS            FIND THE BEST BRIGHTNESS by itself: point the robot at a CELL, keep it still, press.
+ *                    It tries the SEARCH settings from dark to bright (about 2 s each, under 20 s in
+ *                    all), counts the tags at each, and keeps the MIDDLE of the settings that found
+ *                    the most, so a slightly darker or brighter room still works. CROSS again = stop
+ *                    (puts back what it had before).
+ *   CIRCLE           UNDO: back to what the camera had when INIT was pressed.
+ * Every press is SAVED on the camera (it stays after a power cycle) and read back from it, so the
+ * screen shows what the camera really has. The other OpModes no longer write exposure or gain (Auto3,
+ * Auto4 and the turret tests used to write 1500 and 30 at every INIT, which undid any tuning), so what
+ * you tune here is what they all get. Auto3 and the turret tests do still set DOWNSCALE back to 1.
+ * The TAG CHECKS lines name other reasons for missed tags: the wrong tag family, an ID filter, a slot
+ * that is not an AprilTag slot, tags too few pixels wide.
+ *
  * The Limelight can only look for ONE thing at a time (it has numbered "slots", one per thing).
  * ALL takes turns: about half a second for each, so every line is a few seconds old at most and
  * says how old. Holding on one look keeps the camera on that slot, so the picture is steady:
@@ -58,8 +84,19 @@ import java.util.TreeSet;
  *
  * WHAT THE SCREEN SHOWS
  *   Camera: ...          problems first (no "limelight" in the Robot Configuration, NO PICTURES,
- *                        a slot the camera won't switch to); else pictures per second and the look.
- *   HIVE TAGS: ...       one block per CELL seen: its tags, inches behind, degrees left / right, and
+ *                        a slot the camera won't switch to); else pictures per second, the slot the
+ *                        pictures come from and its type (AprilTags or color), how old a picture is
+ *                        when it arrives, and the look.
+ *   Picture: ...         how bright the camera's picture is, 0 (black) to 255 (white): the average,
+ *                        the "whites" (the brightest twentieth of the picture) and the "blacks" (the
+ *                        darkest twentieth), and a rough verdict: TOO DARK, TOO BRIGHT, FLAT or ok.
+ *   TAG TUNER            (TAGS look only) the tag slot's exposure, gain, black level and downscale as
+ *                        the camera has them, what the last button did, the last brightness search.
+ *   TAG CHECKS           (when something is wrong) the tag family, an ID filter, the slot type ...
+ *   HIVE TAGS: ...       "camera found: tags 31 32 ..." = every HIVE tag the camera found, before any
+ *                        of our maths, in how many of the pictures, and how many pixels wide the
+ *                        smallest one was (under about 20 the camera starts to miss them).
+ *                        Then one block per CELL seen: its tags, inches behind, degrees left / right, and
  *                        whether Auto3 would shoot at that CELL. The maths is Auto3's, so the numbers
  *                        are the ones Auto3 gets. Tags that are not HIVE tags: "other tag N".
  *                        "the camera finds no tag of: ..." names the CELLS it did not find. All 16
@@ -67,7 +104,7 @@ import java.util.TreeSet;
  *                        line is one whose tags the CAMERA did not find (no green box on them in the
  *                        Camera Stream): they are too small in the picture (far away), seen too much
  *                        from the side, or hidden. Go closer or face that CELL: from the red side the
- *                        red CELLS are the near ones. Auto3.TAG_DOWNSCALE is how small it still finds.
+ *                        red CELLS are the near ones. DOWNSCALE 1 finds the smallest tags.
  *   YELLOW POLLEN: ...   how many blobs of that color, in how many of the pictures (20 of 20 = steady,
  *   RED NECTAR: ...      3 of 20 = flickering: tune the color), then for the BIGGEST blob: degrees
  *   BLUE NECTAR: ...     left / right, degrees up / down, how much of the picture it fills, and a ROUGH
@@ -124,11 +161,12 @@ public class CameraDetection extends LinearOpMode {
     // false = the camera is left exactly as it is; SETUP only says where it differs from this file.
     static final boolean WRITE_SETTINGS = true;
 
-    // Brightness of the picture for the color slots, as on the Limelight web page. They start the
-    // same as Auto3's AprilTag numbers; type your own numbers here to make them different.
+    // Brightness of the picture for the color slots, as on the Limelight web page (exposure in
+    // 0.01 ms: 1500 = 15 ms). They start as the old AprilTag numbers; type your own to change them.
     // Bigger exposure = brighter picture, but more blur when something moves.
-    static final double COLOR_EXPOSURE = Auto3.TAG_EXPOSURE;
-    static final double COLOR_GAIN = Auto3.TAG_GAIN;
+    // (The TAG slot's brightness is not in this file: the TAG TUNER below sets it on the camera.)
+    static final double COLOR_EXPOSURE = 1500;
+    static final double COLOR_GAIN = 30;
 
     // Blobs filling less of the picture than this (in percent) are ignored: specks and reflections.
     // 0.05 is about a POLLEN 11 ft away.
@@ -137,6 +175,23 @@ public class CameraDetection extends LinearOpMode {
     static final double LOOK_TIME = 0.5;    // seconds the camera stays on one look when the look is ALL
     static final double SWITCH_WAIT = 1.5;  // seconds the camera gets to switch slot before it counts as a problem
     static final boolean SHOW_PICTURE = true;  // the Limelight's picture on the Driver Station Camera Stream (INIT only)
+    static final boolean START_ON_TAGS = true; // true = start on the TAGS look (the tag tuner), false = on ALL
+
+    // ================================================================ THE TAG TUNER
+    // The steps the tuner buttons go through. Exposure is in 0.01 ms as on the Limelight web page
+    // (1500 = 15 ms, 3300 = 33 ms = the longest that still gives 30 pictures a second). Gain and
+    // black level are the web page's numbers too. The camera may not take every number: after each
+    // press the screen shows what the camera really has.
+    static final double[] EXPOSURES = {100, 200, 300, 450, 600, 800, 1000, 1250, 1500, 1800, 2200, 2700, 3300};
+    static final double[] GAINS = {0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100};
+    static final double[] BLACK_LEVELS = {0, 5, 10, 15, 20, 30, 40, 50};
+    static final double[] DOWNSCALES = {1, 1.5, 2, 3, 4};
+    // CROSS (find the best brightness) tries these, darkest first: {exposure, gain}.
+    static final double[][] SEARCH = {
+            {300, 15}, {600, 15}, {1000, 15}, {1500, 15}, {1500, 30}, {2200, 30}, {3300, 30}, {3300, 50}, {3300, 80}};
+    static final double SEARCH_SETTLE = 0.4;  // seconds the camera gets after a change before the tags are counted
+    static final double SEARCH_LOOK = 1.0;    // seconds the tags are counted at each setting
+    static final double SEARCH_GOOD = 0.8;    // "good" = finds at least this part of the best setting's tags
 
     // TWO THINGS THAT ARE BELIEVED, NOT YET CHECKED ON THE ROBOT (the test below takes a minute):
     // AREA_FULL: the number the Limelight gives for a blob filling the WHOLE picture: 1 or 100.
@@ -152,16 +207,15 @@ public class CameraDetection extends LinearOpMode {
     static final double TAG_SIZE_MM = 82.55;        // the 3.25 in. HIVE tags
     static final double TAG_TOO_FAR = 90;           // inches: a tag further behind than this is not trusted
     static final int FIRST_TAG = 30, LAST_TAG = 45; // 4 CELLS x 4 tags
-    // HOW SMALL A TAG THE CAMERA STILL FINDS is Auto3.TAG_DOWNSCALE: a far CELL, or one seen from the
-    // side, is only a few pixels in the picture, and the camera shrinks the picture by that before
-    // it searches it (1 = not shrunk = the longest range). Its name on the camera, fiducial_resdiv,
-    // is believed, not checked: the SETUP line of slot 1 says whether the camera took it.
-    // From Auto3 itself, so they can never differ: CAMERA_NAME, PIPE_TAGS, TAG_EXPOSURE, TAG_GAIN, TAG_DOWNSCALE,
+    // HOW SMALL A TAG THE CAMERA STILL FINDS is the DOWNSCALE (TAG TUNER, SQUARE): a far CELL, or one
+    // seen from the side, is only a few pixels in the picture, and the camera shrinks the picture by
+    // that before it searches it (1 = not shrunk = the longest range).
+    // From Auto3 itself, so they can never differ: CAMERA_NAME, PIPE_TAGS,
     // CAMERA_BACK, CAMERA_PITCH, AIM_TRIM, AIM_MAX, FAR_CELL, CELLS, TAG_PLACE.
 
-    // Which stored settings Y shows: every setting whose name has one of these in it.
+    // Which stored settings TRIANGLE shows: every setting whose name has one of these in it.
     static final String[] SHOWN_SETTINGS = {"type", "desc", "hue", "sat_", "val_", "area", "exposure", "gain",
-            "black", "size", "3d", "fiducial", "_res"};
+            "black", "size", "3d", "fiducial", "_res", "family", "filter"};
 
     /** One row of the color table. */
     public static final class ColorRow {
@@ -210,8 +264,22 @@ public class CameraDetection extends LinearOpMode {
         }
     }
 
+    /**
+     * The picture settings of the tag slot as the camera has them (NaN = not known), and the names
+     * the camera gives them (null = the camera's slot has no such setting). Read from the camera at
+     * INIT and again after every tuner press.
+     */
+    static class TagSlot {
+        boolean read;  // the slot could be read from the camera at all
+        String exposureKey, gainKey, blackKey, downscaleKey, familyKey, filterKey;
+        double exposure = Double.NaN, gain = Double.NaN, black = Double.NaN, downscale = Double.NaN;
+        String type = "", family = "", filter = "";
+        double[] atInit;  // exposure, gain, black level, downscale when INIT was pressed (CIRCLE = undo)
+    }
+
     Limelight3A limelight;  // null: not in the Robot Configuration
-    Picture picture;        // the Camera Stream, or null
+    Picture picture;        // reads the Limelight's video (for the brightness and the Camera Stream), or null
+    boolean streaming;      // the video is on the Driver Station Camera Stream (INIT only)
     final List<Look> looks = new ArrayList<>();  // the TAGS first, then one per color row
     final List<String> tableProblems = new ArrayList<>();
     int hold = -1;          // -1 = ALL (take turns), else the place in looks it stays on
@@ -223,9 +291,21 @@ public class CameraDetection extends LinearOpMode {
     final ElapsedTime rateTimer = new ElapsedTime();
     double lastStamp = -1;  // the Limelight's time stamp of the last picture counted, so each counts once
     int slotNow = -1;       // the slot the last picture came from
+    String typeNow = "";    // its type as the camera says it (pipe_fiducial = AprilTags, pipe_color = a color)
+    double latency = 0;     // ms from taking the last picture to its result (capture + finding)
     int counted, rate;      // pictures this second, pictures in the last whole second
     String slotProblem = "";
-    List<String> stored;    // Y: the settings stored on the camera, or null = the normal screen
+    List<String> stored;    // TRIANGLE: the settings stored on the camera, or null = the normal screen
+
+    // The TAG TUNER.
+    final TagSlot tag = new TagSlot();
+    String tunerNote = "";  // what the last tuner button did
+    final List<String> searchLines = new ArrayList<>();  // the last brightness search (CROSS), for the screen
+    // How bright the picture is, 0 = black to 255 = white (-1 = no picture yet): the average, the
+    // brightest twentieth of the picture ("whites") and the darkest twentieth ("blacks").
+    int brightness = -1, whites = -1, blacks = -1;
+    byte[] measured;        // the picture those numbers are from
+    final ElapsedTime brightTimer = new ElapsedTime();
 
     @Override
     public void runOpMode() {
@@ -234,27 +314,28 @@ public class CameraDetection extends LinearOpMode {
             if (limelight != null) {
                 buttons();
                 look();
+                measureBrightness();
             }
-            if (isStarted()) {
-                stopPicture();  // the Driver Station only shows the Camera Stream during INIT
+            if (isStarted() && streaming) {
+                // The Driver Station only shows the Camera Stream during INIT. The video is still
+                // read: the Picture line needs it.
+                CameraStreamServer.getInstance().setSource(null);
+                streaming = false;
             }
             show();
             sleep(5);
         }
-        stopPicture();
+        if (picture != null) {
+            picture.stop();
+        }
+        if (streaming) {
+            CameraStreamServer.getInstance().setSource(null);
+        }
         if (limelight != null) {
             if (sincePicture.seconds() < 1) {
                 limelight.pipelineSwitch(Auto3.PIPE_TAGS);  // leave the camera on the tags, where the autos expect it
             }
             limelight.stop();
-        }
-    }
-
-    void stopPicture() {
-        if (picture != null) {
-            picture.stop();
-            picture = null;
-            CameraStreamServer.getInstance().setSource(null);
         }
     }
 
@@ -272,9 +353,401 @@ public class CameraDetection extends LinearOpMode {
             asked = false;  // ask the camera for the slot again
             stored = null;
         }
-        if (gamepad1.yWasPressed() | gamepad2.yWasPressed()) {
+        if (gamepad1.triangleWasPressed() | gamepad2.triangleWasPressed()) {
             stored = stored != null ? null : storedSettings(looks.get(now));
         }
+        tunerButtons();
+    }
+
+    // ================================================================ THE TAG TUNER
+
+    /** The TAG TUNER buttons (see the top of this file). Only on the TAGS look. */
+    void tunerButtons() {
+        boolean longer = gamepad1.dpadUpWasPressed() | gamepad2.dpadUpWasPressed();
+        boolean shorter = gamepad1.dpadDownWasPressed() | gamepad2.dpadDownWasPressed();
+        boolean gainUp = gamepad1.rightBumperWasPressed() | gamepad2.rightBumperWasPressed();
+        boolean gainDown = gamepad1.leftBumperWasPressed() | gamepad2.leftBumperWasPressed();
+        boolean blackUp = gamepad1.rightTriggerWasPressed() | gamepad2.rightTriggerWasPressed();
+        boolean blackDown = gamepad1.leftTriggerWasPressed() | gamepad2.leftTriggerWasPressed();
+        boolean downscale = gamepad1.squareWasPressed() | gamepad2.squareWasPressed();
+        boolean search = gamepad1.crossWasPressed() | gamepad2.crossWasPressed();
+        boolean undo = gamepad1.circleWasPressed() | gamepad2.circleWasPressed();
+        if (!(longer | shorter | gainUp | gainDown | blackUp | blackDown | downscale | search | undo)) {
+            return;
+        }
+        stored = null;
+        if (hold != 0) {
+            // Settings always go to the slot the camera is running, so first put it on the tags.
+            hold = now = 0;
+            asked = false;
+            tunerNote = "switched the look to TAGS for the tuner: press again in a second";
+            return;
+        }
+        if (slotNow != Auto3.PIPE_TAGS || waiting) {
+            tunerNote = "NOT CHANGED: the camera is not on the tag slot (" + Auto3.PIPE_TAGS + ") yet. Press again in a second";
+            return;
+        }
+        if (!tag.read && !readTagSlot()) {
+            tunerNote = "NOT CHANGED: could not read the tag slot from the camera";
+            return;
+        }
+        if (search) {
+            search();
+        } else if (undo) {
+            if (tag.atInit == null) {
+                tunerNote = "nothing to undo: the camera's settings were not read at INIT";
+            } else {
+                sendTag("UNDO: back to what the camera had at INIT", tag.exposureKey, tag.atInit[0], tag.gainKey,
+                        tag.atInit[1], tag.blackKey, tag.atInit[2], tag.downscaleKey, tag.atInit[3]);
+            }
+        } else if (longer || shorter) {
+            change("exposure", tag.exposureKey, EXPOSURES, tag.exposure, longer);
+        } else if (gainUp || gainDown) {
+            change("gain", tag.gainKey, GAINS, tag.gain, gainUp);
+        } else if (blackUp || blackDown) {
+            change("black level", tag.blackKey, BLACK_LEVELS, tag.black, blackUp);
+        } else {
+            // 1 -> 1.5 -> 2 -> 3 -> 4 -> back to 1
+            double next = Double.isNaN(tag.downscale) || tag.downscale >= DOWNSCALES[DOWNSCALES.length - 1] - 0.01
+                    ? DOWNSCALES[0] : step(DOWNSCALES, tag.downscale, true);
+            change("downscale", tag.downscaleKey, new double[]{next}, tag.downscale, true);
+        }
+        asked = false;  // count the tags again from the next picture, with the new settings
+    }
+
+    /** One tuner step of one setting: the next number of steps above (up) or below the camera's. */
+    void change(String name, String key, double[] steps, double now, boolean up) {
+        if (key == null) {
+            tunerNote = "NOT CHANGED: the camera's tag slot has no " + name + " setting";
+            return;
+        }
+        double next = steps.length == 1 ? steps[0] : step(steps, now, up);
+        if (!Double.isNaN(now) && Math.abs(next - now) < 0.01) {
+            tunerNote = name + " is already at the " + (up ? "top" : "bottom") + " of the tuner's steps: " + number(next);
+            return;
+        }
+        sendTag(name + " " + number(now) + " -> " + number(next), key, next);
+    }
+
+    /** The next number in steps above (up) or below (down) now; the last / first one when there is none. */
+    static double step(double[] steps, double now, boolean up) {
+        if (Double.isNaN(now)) {
+            return steps[steps.length / 2];  // not known: start in the middle
+        }
+        if (up) {
+            for (double s : steps) {
+                if (s > now + 0.01) {
+                    return s;
+                }
+            }
+            return steps[steps.length - 1];
+        }
+        for (int i = steps.length - 1; i >= 0; i--) {
+            if (steps[i] < now - 0.01) {
+                return steps[i];
+            }
+        }
+        return steps[0];
+    }
+
+    /** "15.0 ms" for an exposure, else the plain number; "?" when not known. */
+    static String number(double value) {
+        if (Double.isNaN(value)) {
+            return "?";
+        }
+        return value == Math.rint(value) ? String.format("%.0f", value) : String.format("%.1f", value);
+    }
+
+    static String ms(double exposure) {
+        return Double.isNaN(exposure) ? "? ms" : String.format("%.1f ms", exposure / 100);
+    }
+
+    /**
+     * Sends settings (name, value, name, value ...) to the tag slot, SAVED on the camera, then reads
+     * the slot back so the screen shows what the camera really has. A null name or a NaN value is
+     * skipped. The camera must be running the tag slot: settings always go to the slot it runs.
+     * Returns true when the camera took them. Waits for the camera (about half a second).
+     */
+    boolean sendTag(String what, Object... namesAndValues) {
+        JSONObject send = new JSONObject();
+        try {
+            for (int i = 0; i + 1 < namesAndValues.length; i += 2) {
+                Object value = namesAndValues[i + 1];
+                if (namesAndValues[i] != null && !(value instanceof Double && ((Double) value).isNaN())) {
+                    send.put((String) namesAndValues[i], value);
+                }
+            }
+        } catch (Exception e) {
+            // can't happen with plain names and numbers
+        }
+        if (send.length() == 0) {
+            tunerNote = what + ": nothing to send";
+            return false;
+        }
+        boolean sent = setPipeline(send, true);
+        sleep(300);  // let the camera save it and start using it
+        boolean read = readTagSlot();
+        tunerNote = !sent ? what + ": the camera REFUSED it" : read ? what : what + " (sent, but could not read it back)";
+        return sent;
+    }
+
+    /** Reads the tag slot from the camera into tag, and finds what the camera calls each setting. */
+    boolean readTagSlot() {
+        JSONObject slot = readSlot(Auto3.PIPE_TAGS);
+        if (slot == null) {
+            return false;
+        }
+        tag.exposureKey = findKey(slot, "exposure", "exposure");
+        tag.gainKey = findKey(slot, "sensor_gain", "gain");
+        tag.blackKey = findKey(slot, "black_level", "black");
+        tag.downscaleKey = findKey(slot, "fiducial_resdiv", "resdiv", "downscale");
+        tag.familyKey = findKey(slot, "fiducial_family", "family");
+        tag.filterKey = findKey(slot, "fiducial_idfilters", "idfilter", "id_filter");
+        tag.exposure = numberIn(slot, tag.exposureKey);
+        tag.gain = numberIn(slot, tag.gainKey);
+        tag.black = numberIn(slot, tag.blackKey);
+        tag.downscale = numberIn(slot, tag.downscaleKey);
+        tag.type = slot.optString("pipeline_type");
+        tag.family = tag.familyKey == null ? "" : slot.optString(tag.familyKey);
+        tag.filter = tag.filterKey == null ? "" : slot.optString(tag.filterKey);
+        tag.read = true;
+        return true;
+    }
+
+    /** The setting called exact, else the first whose name has one of the parts in it; null = none. */
+    static String findKey(JSONObject slot, String exact, String... parts) {
+        if (slot.has(exact)) {
+            return exact;
+        }
+        for (String part : parts) {
+            for (Iterator<String> keys = slot.keys(); keys.hasNext(); ) {
+                String key = keys.next();
+                if (key.toLowerCase().contains(part)) {
+                    return key;
+                }
+            }
+        }
+        return null;
+    }
+
+    static double numberIn(JSONObject slot, String key) {
+        return key == null ? Double.NaN : slot.optDouble(key, Double.NaN);
+    }
+
+    /**
+     * CROSS: finds the best brightness for the tags by itself. Tries the SEARCH settings from dark to
+     * bright, counts the HIVE tags the camera finds in each picture, then keeps the MIDDLE of the
+     * settings that found nearly as many as the best one (SEARCH_GOOD), so a room a bit darker or
+     * brighter still works. Runs here until done (about 15 s), with its own screen. CROSS again or
+     * STOP ends it and puts back what the camera had before. Black level goes to 0 first (Limelight's
+     * advice for tags).
+     */
+    void search() {
+        double[] before = {tag.exposure, tag.gain, tag.black};
+        searchLines.clear();
+        if (tag.exposureKey == null || tag.gainKey == null) {
+            tunerNote = "NO SEARCH: the camera's tag slot has no " + (tag.exposureKey == null ? "exposure" : "gain") + " setting";
+            return;
+        }
+        if (tag.blackKey != null && tag.black > 0) {
+            sendTag("black level -> 0", tag.blackKey, 0.0);
+            searchLines.add("black level " + number(before[2]) + " -> 0 (Limelight's advice for tags)");
+        }
+        double[] score = new double[SEARCH.length];
+        double[][] got = new double[SEARCH.length][2];  // what the camera really took
+        int tried = 0;
+        boolean stopped = false;
+        for (int i = 0; i < SEARCH.length && !stopped; i++) {
+            showSearch(String.format("trying %d of %d: exposure %s, gain %s ...", i + 1, SEARCH.length,
+                    ms(SEARCH[i][0]), number(SEARCH[i][1])));
+            boolean sent = sendTag("search", tag.exposureKey, SEARCH[i][0], tag.gainKey, SEARCH[i][1]);
+            got[i][0] = tag.exposure;
+            got[i][1] = tag.gain;
+            int pictures = 0, withTags = 0, tags = 0;
+            ElapsedTime time = new ElapsedTime();
+            while (time.seconds() < SEARCH_SETTLE + SEARCH_LOOK) {
+                if (!opModeInInit() && !opModeIsActive() || gamepad1.crossWasPressed() | gamepad2.crossWasPressed()) {
+                    stopped = true;
+                    break;
+                }
+                LLResult result = freshPicture();
+                measureBrightness();
+                if (result != null && time.seconds() > SEARCH_SETTLE && slotNow == Auto3.PIPE_TAGS) {
+                    pictures++;
+                    int n = hiveTags(result);
+                    tags += n;
+                    withTags += n > 0 ? 1 : 0;
+                }
+                showSearch(String.format("trying %d of %d: exposure %s, gain %s: %d tags in %d pictures",
+                        i + 1, SEARCH.length, ms(got[i][0]), number(got[i][1]), tags, pictures));
+                sleep(5);
+            }
+            if (stopped) {
+                break;
+            }
+            tried++;
+            score[i] = pictures == 0 ? 0 : (double) tags / pictures;
+            searchLines.add(String.format("%s, gain %s: %s%.1f tags a picture (%d of %d)%s", ms(got[i][0]),
+                    number(got[i][1]), sent ? "" : "REFUSED, ", score[i], withTags, pictures,
+                    brightness < 0 ? "" : ", brightness " + brightness));
+        }
+        double best = 0;
+        for (int i = 0; i < tried; i++) {
+            best = Math.max(best, score[i]);
+        }
+        if (stopped || best <= 0) {
+            sendTag("put back", tag.exposureKey, before[0], tag.gainKey, before[1], tag.blackKey, before[2]);
+            tunerNote = stopped ? "SEARCH STOPPED: exposure and gain put back to " + ms(tag.exposure) + ", " + number(tag.gain)
+                    : "NO TAG at any brightness, so brightness is not the problem: read TAG CHECKS. Put back "
+                    + ms(tag.exposure) + ", gain " + number(tag.gain);
+            return;
+        }
+        List<Integer> good = new ArrayList<>();
+        for (int i = 0; i < tried; i++) {
+            if (score[i] >= SEARCH_GOOD * best) {
+                good.add(i);
+            }
+        }
+        int pick = good.get((good.size() - 1) / 2);  // the middle one (of two: the darker, it blurs less)
+        sendTag("search", tag.exposureKey, SEARCH[pick][0], tag.gainKey, SEARCH[pick][1]);
+        tunerNote = String.format("KEPT exposure %s, gain %s (%.1f tags a picture): the middle of the %d best."
+                + " Saved on the camera", ms(tag.exposure), number(tag.gain), score[pick], good.size());
+    }
+
+    /** The search's own screen. */
+    void showSearch(String doing) {
+        telemetry.addLine("FINDING THE BEST BRIGHTNESS. Keep the robot still, a CELL in view.  CROSS = stop");
+        telemetry.addLine(doing);
+        telemetry.addLine("Picture: " + brightnessLine());
+        for (String line : searchLines) {
+            telemetry.addLine("  " + line);
+        }
+        telemetry.update();
+    }
+
+    /** How many HIVE tags (30-45) the camera found in one picture, whatever our maths makes of them. */
+    static int hiveTags(LLResult result) {
+        int n = 0;
+        if (result.getFiducialResults() != null) {
+            for (LLResultTypes.FiducialResult found : result.getFiducialResults()) {
+                n += found.getFiducialId() >= FIRST_TAG && found.getFiducialId() <= LAST_TAG ? 1 : 0;
+            }
+        }
+        return n;
+    }
+
+    /**
+     * How bright the camera's picture is (at most 4 times a second), from the Limelight's own video:
+     * the average, the whites (brightest twentieth) and the blacks (darkest twentieth), 0 to 255.
+     */
+    void measureBrightness() {
+        byte[] jpeg = picture == null ? null : picture.newest;
+        if (jpeg == null || jpeg == measured || brightTimer.seconds() < 0.25) {
+            return;
+        }
+        brightTimer.reset();
+        measured = jpeg;
+        try {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = 4;  // a quarter of the width and height is plenty, and much faster
+            Bitmap bitmap = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, options);
+            if (bitmap == null) {
+                return;
+            }
+            int width = bitmap.getWidth(), height = bitmap.getHeight();
+            int[] pixels = new int[width * height];
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
+            bitmap.recycle();
+            int[] count = new int[256];  // how many pixels have each brightness
+            long sum = 0;
+            for (int p : pixels) {
+                int grey = (((p >> 16) & 0xFF) * 299 + ((p >> 8) & 0xFF) * 587 + (p & 0xFF) * 114) / 1000;
+                count[grey]++;
+                sum += grey;
+            }
+            if (pixels.length > 0) {
+                brightness = (int) (sum / pixels.length);
+                blacks = brightnessAt(count, pixels.length, 0.05);
+                whites = brightnessAt(count, pixels.length, 0.95);
+            }
+        } catch (Exception e) {
+            // keep the old numbers
+        }
+    }
+
+    /** The brightness that this part of the pixels (0.05 = a twentieth) is darker than. */
+    static int brightnessAt(int[] count, int total, double part) {
+        int needed = (int) Math.ceil(total * part), sum = 0;
+        for (int grey = 0; grey < 256; grey++) {
+            sum += count[grey];
+            if (sum >= needed) {
+                return grey;
+            }
+        }
+        return 255;
+    }
+
+    /** The Picture line. The limits are rough: the picture includes walls, floor and lights too. */
+    String brightnessLine() {
+        if (brightness < 0) {
+            return picture == null ? "no video" : "no picture from the Limelight's video yet";
+        }
+        String verdict = whites < 90 ? "TOO DARK: even the whites are grey. dpad up / R1, or CROSS"
+                : brightness > 200 || blacks > 150 ? "TOO BRIGHT: even the blacks are grey. dpad down / L1, or CROSS"
+                : whites - blacks < 60 ? "FLAT (little contrast): more light on the tags, or CROSS"
+                : "ok";
+        return String.format("brightness %d of 255 (whites %d, blacks %d): %s", brightness, whites, blacks, verdict);
+    }
+
+    /** What may be wrong with the tag slot, besides the brightness. Empty = nothing found. */
+    List<String> tagChecks() {
+        List<String> checks = new ArrayList<>();
+        if (!tag.read) {
+            checks.add("could not read the tag slot from the camera");
+            return checks;
+        }
+        if (!tag.type.isEmpty() && !"pipe_fiducial".equals(tag.type)) {
+            checks.add("SLOT " + Auto3.PIPE_TAGS + " IS \"" + tag.type + "\", NOT AprilTags: it can't find tags");
+        }
+        if (tag.familyKey == null) {
+            checks.add("tag family: not in the slot's settings. On the web page: Standard tab, Family 36h11");
+        } else if (!tag.family.contains("36h11")) {
+            checks.add("TAG FAMILY is \"" + tag.family + "\": the HIVE tags are 36h11. Web page: Standard tab, Family");
+        }
+        String filter = tag.filter.replaceAll("[\\s\\[\\]\"]", "");
+        if (!filter.isEmpty() && !filter.equals("null")) {
+            checks.add("ID FILTER \"" + tag.filter + "\": the camera ignores every other tag. Web page: Standard tab, ID Filters, empty");
+        }
+        if (tag.downscale > 1.01) {
+            checks.add("downscale " + number(tag.downscale) + ": small (far) tags are missed. SQUARE until 1");
+        }
+        if (tag.black > 0) {
+            checks.add("black level " + number(tag.black) + ": Limelight says 0 for tags. L2 to lower it");
+        }
+        return checks;
+    }
+
+    /**
+     * The camera's newest picture if it is a NEW one (each picture is handed out once), else null.
+     * Also keeps the pictures-a-second count, the slot and type the pictures come from, and the latency.
+     */
+    LLResult freshPicture() {
+        LLResult result = limelight.getLatestResult();
+        boolean fresh = result != null && result.getTimestamp() != lastStamp;
+        if (fresh) {
+            lastStamp = result.getTimestamp();
+            slotNow = result.getPipelineIndex();
+            typeNow = String.valueOf(result.getPipelineType());
+            latency = result.getCaptureLatency() + result.getTargetingLatency();
+            sincePicture.reset();
+            counted++;
+        }
+        if (rateTimer.seconds() >= 1) {
+            rate = counted;
+            counted = 0;
+            rateTimer.reset();
+        }
+        return fresh ? result : null;
     }
 
     /**
@@ -284,19 +757,8 @@ public class CameraDetection extends LinearOpMode {
      * result on the screen -> (ALL) on to the next look, or (holding) the same look again.
      */
     void look() {
-        LLResult result = limelight.getLatestResult();
-        boolean fresh = result != null && result.getTimestamp() != lastStamp;
-        if (fresh) {
-            lastStamp = result.getTimestamp();
-            slotNow = result.getPipelineIndex();
-            sincePicture.reset();
-            counted++;
-        }
-        if (rateTimer.seconds() >= 1) {
-            rate = counted;
-            counted = 0;
-            rateTimer.reset();
-        }
+        LLResult result = freshPicture();
+        boolean fresh = result != null;
         Look look = looks.get(now);
         if (!asked) {
             if (sincePicture.seconds() > 1) {
@@ -377,6 +839,27 @@ public class CameraDetection extends LinearOpMode {
             List<Cell> cells = look.tags.cells();
             look.lines.add(cells.isEmpty() ? "no HIVE tags in view"
                     : cells.size() + (cells.size() == 1 ? " CELL" : " CELLS") + ", " + look.pictures + " pictures");
+            // What the camera itself found, before any of our maths.
+            TagLook raw = look.tags;
+            StringBuilder foundIds = new StringBuilder();
+            for (int i = 0; i < raw.found.length; i++) {
+                if (raw.found[i] > 0) {
+                    foundIds.append(' ').append(FIRST_TAG + i);
+                }
+            }
+            if (raw.picturesWithTags == 0) {
+                look.lines.add("camera found NO tag in any of the " + look.pictures + " pictures");
+            } else {
+                look.lines.add("camera found:" + (foundIds.length() == 0 ? " no HIVE tag" : " tags" + foundIds) + " in "
+                        + raw.picturesWithTags + " of " + look.pictures + " pictures"
+                        + (Double.isNaN(raw.smallestPixels) ? "" : String.format(", smallest %.0f px wide", raw.smallestPixels)));
+                if (raw.smallestPixels < 20) {
+                    look.lines.add("  under ~20 px the camera misses tags: go closer, downscale 1, or more light");
+                }
+                if (raw.noTarget > 0) {
+                    look.lines.add("  in " + raw.noTarget + " of them the camera still said \"no target\": Auto3 and the turret tests skip those");
+                }
+            }
             for (Cell cell : cells) {
                 StringBuilder ids = new StringBuilder();
                 for (int t = 0; t < 4; t++) {
@@ -444,11 +927,13 @@ public class CameraDetection extends LinearOpMode {
             return;
         }
         Look current = looks.get(now);
+        boolean tuner = hold == 0;  // holding on TAGS: the tag tuner screen
         telemetry.addLine(sincePicture.seconds() > 1 ? "Camera: NO PICTURES from the Limelight (cable? power?)"
                 : !slotProblem.isEmpty() ? "Camera: WRONG SLOT: " + slotProblem
-                : String.format("Camera: %d pictures a second. Look: %s", rate,
+                : String.format("Camera: %d pictures a second from slot %d (%s), %.0f ms old. Look: %s", rate,
+                        slotNow, typeWord(typeNow), latency,
                         hold < 0 ? "ALL (now " + current.name + ")" : current.name + " only"));
-        telemetry.addLine("dpad left/right: next look.  Y: settings");
+        telemetry.addLine("dpad left/right: next look.  TRIANGLE: settings" + (tuner ? "" : ".  Tag tuner: dpad to TAGS"));
         if (stored != null) {
             for (String line : stored) {
                 telemetry.addLine(line);
@@ -456,8 +941,31 @@ public class CameraDetection extends LinearOpMode {
             telemetry.update();
             return;
         }
+        telemetry.addLine("Picture: " + brightnessLine());
+        if (tuner) {
+            telemetry.addLine("TAG TUNER (slot " + Auto3.PIPE_TAGS + ", each press is saved on the camera)");
+            telemetry.addLine("  dpad up/down: exposure " + ms(tag.exposure) + "    R1/L1: gain " + number(tag.gain));
+            telemetry.addLine("  R2/L2: black level " + number(tag.black) + "    SQUARE: downscale " + number(tag.downscale));
+            telemetry.addLine("  CROSS: find the best brightness by itself.  CIRCLE: undo");
+            if (!tunerNote.isEmpty()) {
+                telemetry.addLine("  > " + tunerNote);
+            }
+            for (String line : searchLines) {
+                telemetry.addLine("    " + line);
+            }
+        }
+        List<String> checks = tagChecks();
+        if (!checks.isEmpty()) {
+            telemetry.addLine("TAG CHECKS");
+            for (String check : checks) {
+                telemetry.addLine("  " + check);
+            }
+        }
         telemetry.addLine("left/right = the ROBOT's (camera looks back)");
         for (Look look : looks) {
+            if (tuner && look.row != null) {
+                continue;  // the tuner screen shows the tags only
+            }
             telemetry.addLine(look.title + ": " + look.lines.get(0)
                     + (look.age.seconds() >= 1 && !look.lines.get(0).startsWith("not looked")
                             ? String.format("  (%.0f s ago)", look.age.seconds()) : ""));
@@ -467,24 +975,32 @@ public class CameraDetection extends LinearOpMode {
         }
         telemetry.addLine("SETUP (WRITE_SETTINGS is " + (WRITE_SETTINGS ? "on" : "off") + ")");
         for (Look look : looks) {
-            telemetry.addLine("  slot " + look.slot + " " + look.name + ": " + look.setup);
+            if (!tuner || look.row == null) {
+                telemetry.addLine("  slot " + look.slot + " " + look.name + ": " + look.setup);
+            }
         }
         for (String problem : tableProblems) {
             telemetry.addLine("  " + problem);
         }
-        if (picture != null && opModeInInit()) {
+        if (streaming && opModeInInit()) {
             // On ALL the camera is on the tag slot a quarter of the time only, and the Camera Stream
             // is ONE picture per tap: mostly a picture from a color slot, with no boxes on the tags.
-            telemetry.addLine(hold < 0 ? "Picture: FIRST dpad to ONE look (on ALL it is from any look), then menu > Camera Stream"
-                    : "Picture: menu > Camera Stream (INIT only), tap it for a new one");
+            telemetry.addLine(hold < 0 ? "Camera Stream: FIRST dpad to ONE look (on ALL it is from any look), then menu > Camera Stream"
+                    : "Camera Stream: menu > Camera Stream (INIT only), tap it for a new one. Close it to use the buttons");
         }
         telemetry.update();
     }
 
-    /** Y: the settings the camera has stored in this look's slot, read from the camera itself. */
+    /** "AprilTags" or "color" for the camera's name of a slot type. */
+    static String typeWord(String type) {
+        return "pipe_fiducial".equals(type) ? "AprilTags" : "pipe_color".equals(type) ? "color"
+                : type == null || type.isEmpty() || type.equals("null") ? "?" : type;
+    }
+
+    /** TRIANGLE: the settings the camera has stored in this look's slot, read from the camera itself. */
     List<String> storedSettings(Look look) {
         List<String> lines = new ArrayList<>();
-        lines.add("ON THE CAMERA, slot " + look.slot + " (" + look.name + ").  Y = back");
+        lines.add("ON THE CAMERA, slot " + look.slot + " (" + look.name + ").  TRIANGLE = back");
         JSONObject whole = readSlot(look.slot);
         if (whole == null) {
             lines.add("could not read this slot from the camera");
@@ -553,19 +1069,27 @@ public class CameraDetection extends LinearOpMode {
             telemetry.addLine("Setting up the camera: slot " + look.slot + " " + look.name + " ...");
             telemetry.update();
             ColorRow row = look.row;
-            // The tag slot gets exactly what Auto3 gives it (same as Auto3.setUp, keep equal).
+            // The tag slot: AprilTags and the HIVE tag size only, as Auto3 gives it. Its picture
+            // settings (exposure, gain, black level, downscale) are left as the camera has them:
+            // they are tuned with the TAG TUNER.
             look.setup = row == null
-                    ? setUpSlot(look.slot, "pipe_fiducial", json("desc", "tags", "fiducial_size", TAG_SIZE_MM,
-                            "exposure", Auto3.TAG_EXPOSURE, "sensor_gain", Auto3.TAG_GAIN,
-                            "fiducial_resdiv", Auto3.TAG_DOWNSCALE))
+                    ? setUpSlot(look.slot, "pipe_fiducial", json("desc", "tags", "fiducial_size", TAG_SIZE_MM))
                     : setUpSlot(look.slot, "pipe_color", json("desc", row.name,
                             "hue_min", row.hueFrom, "hue_max", row.hueTo, "invert_hue", row.outside ? 1 : 0,
                             "sat_min", row.satFrom, "sat_max", row.satTo, "val_min", row.valFrom, "val_max", row.valTo,
                             "exposure", COLOR_EXPOSURE, "sensor_gain", COLOR_GAIN));
         }
+        if (pictures && readTagSlot()) {
+            tag.atInit = new double[]{tag.exposure, tag.gain, tag.black, tag.downscale};
+        }
+        // The Limelight's video: for the Picture line, and on the Camera Stream (INIT only).
+        picture = new Picture(limelightAddress());
         if (SHOW_PICTURE) {
-            picture = new Picture(limelightAddress());
             CameraStreamServer.getInstance().setSource(picture);
+            streaming = true;
+        }
+        if (START_ON_TAGS) {
+            hold = now = 0;
         }
         lastStamp = stamp();
         sincePicture.reset();
@@ -835,7 +1359,7 @@ public class CameraDetection extends LinearOpMode {
     static class Picture implements CameraStreamSource {
         private final String url;
         private volatile boolean running = true;
-        private volatile byte[] newest;
+        volatile byte[] newest;  // the newest whole JPEG picture, or null
 
         Picture(String address) {
             url = "http://" + address + ":5800";
@@ -972,14 +1496,20 @@ public class CameraDetection extends LinearOpMode {
         public final int[] tooFar = new int[LAST_TAG - FIRST_TAG + 1];   // times seen further than TAG_TOO_FAR
         public final TreeSet<Integer> otherTags = new TreeSet<>();       // ids that are not HIVE tags
         public int pictures;
+        // What the CAMERA found, before any of our maths (for "camera found: ..." on the screen):
+        public final int[] found = new int[LAST_TAG - FIRST_TAG + 1];  // times the camera found each tag 30-45
+        public int picturesWithTags;   // pictures with at least one tag (any id) in them
+        public int noTarget;           // ... of which the camera still said "no target" (isValid false)
+        public double smallestPixels = Double.NaN;  // width of the smallest tag found, in pixels of the picture
 
         public void clear() {
             for (int i = 0; i < seen.length; i++) {
                 seen[i][0] = seen[i][1] = seen[i][2] = 0;
-                noPlace[i] = tooFar[i] = 0;
+                noPlace[i] = tooFar[i] = found[i] = 0;
             }
             otherTags.clear();
-            pictures = 0;
+            pictures = picturesWithTags = noTarget = 0;
+            smallestPixels = Double.NaN;
         }
 
         /** Adds the tags in one picture. The maths is the same as Auto3.readTags, keep equal. */
@@ -988,6 +1518,21 @@ public class CameraDetection extends LinearOpMode {
                 return;
             }
             pictures++;
+            List<LLResultTypes.FiducialResult> all = result.getFiducialResults();
+            if (all != null && !all.isEmpty()) {
+                picturesWithTags++;
+                noTarget += result.isValid() ? 0 : 1;
+                for (LLResultTypes.FiducialResult tag : all) {
+                    int id = tag.getFiducialId();
+                    if (id >= FIRST_TAG && id <= LAST_TAG) {
+                        found[id - FIRST_TAG]++;
+                    }
+                    double wide = pixelsWide(tag);
+                    if (!Double.isNaN(wide) && !(wide >= smallestPixels)) {
+                        smallestPixels = wide;
+                    }
+                }
+            }
             if (!result.isValid() || result.getFiducialResults() == null) {
                 return;  // no tags in this picture
             }
@@ -1013,6 +1558,24 @@ public class CameraDetection extends LinearOpMode {
                 seen[id - FIRST_TAG][0] += behind;
                 seen[id - FIRST_TAG][1] -= pos.x;  // the camera looks backward: its right is the robot's left
                 seen[id - FIRST_TAG][2]++;
+            }
+        }
+
+        /** How many pixels wide a tag is in the picture: the average of its 4 sides. NaN = not known. */
+        public static double pixelsWide(LLResultTypes.FiducialResult tag) {
+            try {
+                List<List<Double>> corners = tag.getTargetCorners();
+                if (corners == null || corners.size() < 4) {
+                    return Double.NaN;
+                }
+                double sides = 0;
+                for (int i = 0; i < 4; i++) {
+                    List<Double> a = corners.get(i), b = corners.get((i + 1) % 4);
+                    sides += Math.hypot(a.get(0) - b.get(0), a.get(1) - b.get(1));
+                }
+                return sides / 4;
+            } catch (Exception e) {
+                return Double.NaN;
             }
         }
 

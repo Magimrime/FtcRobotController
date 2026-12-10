@@ -85,14 +85,14 @@ public class PinpointTest extends LinearOpMode {
             GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD;
     // FORWARD or REVERSED: the X pod must count up when the robot moves forward, the Y pod when it moves left.
     // KEEP BOTH EQUAL to Auto6's.
-    // Jin's hand pushes of 2026-12-09 (raw counts) found the two pod cables in each other's ports: one tile
-    // to the right moved the X port by -12,304, one tile back moved the Y port by +11,437. These settings
-    // are for the cables SWAPPED BACK (X port = forward pod, Y port = sideways pod): the forward pod counts
-    // up going backward, so X is REVERSED; the sideways pod counts up going left, so Y is FORWARD.
+    // 2026-12-09 Jin's hand pushes found the two pod cables in each other's ports; Jin swapped them back
+    // (X port = the pod that rolls forward, Y port = the one that rolls sideways). Measured after the swap,
+    // raw counts: the X pod's count RISES going forward (one tile = about 12,200), so X is FORWARD; the
+    // Y pod's count FALLS going left (one tile = about 12,000), so Y is REVERSED.
     private static final GoBildaPinpointDriver.EncoderDirection X_POD_DIRECTION =
-            GoBildaPinpointDriver.EncoderDirection.REVERSED;
-    private static final GoBildaPinpointDriver.EncoderDirection Y_POD_DIRECTION =
             GoBildaPinpointDriver.EncoderDirection.FORWARD;
+    private static final GoBildaPinpointDriver.EncoderDirection Y_POD_DIRECTION =
+            GoBildaPinpointDriver.EncoderDirection.REVERSED;
 
     // ================================================================ WHEELS + IMU (as Auto5 and Odometry Test)
 

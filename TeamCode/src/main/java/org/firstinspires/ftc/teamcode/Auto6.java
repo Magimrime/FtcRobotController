@@ -466,10 +466,18 @@ public class Auto6 extends LinearOpMode {
     // Where the pods sit, measured from the middle of the robot, in mm (see PinpointTest).
     //   X_POD_OFFSET_MM: how far the FORWARD pod is to the side of the middle: to the robot's left +, right -.
     //   Y_POD_OFFSET_MM: how far the SIDEWAYS pod is in front of the middle: toward the intake +, the launcher -.
-    // NOT MEASURED YET: 0 means "right under the middle of the robot". Wrong offsets make every turn on
-    // the spot move the position a little (a circle the size of the error).
-    static final double X_POD_OFFSET_MM = 0.0;
-    static final double Y_POD_OFFSET_MM = 0.0;
+    // 0 means "right under the middle of the robot". Wrong offsets make every turn on the spot move the
+    // position a little (a circle the size of the error).
+    // ESTIMATED 2026-12-09 FROM A RUN LOG, NOT YET MEASURED WITH A TAPE OR A SPIN TEST: in auto6-log-14 the
+    // 180 deg turn on the spot moved the Pinpoint 13.4 in. with the offsets at 0 (the wheels 2.2 in.), and it
+    // was 21 in. off at the GARDEN corner. A fit of that turn (81 samples) gives the forward pod 79 mm (3.1 in.)
+    // to the LEFT of the middle and the sideways pod 176 mm (6.9 in.) BEHIND it; Jin's photo of the pods
+    // (both under the back rail, forward pod left of the Pinpoint box) agrees. With these the corner error
+    // falls to about 6 in. To measure them properly: turn the robot 5 full turns to its left by hand on the
+    // spot and read the Pods line in INIT before and after: X offset = -(change of X) / 625,
+    // Y offset = +(change of Y) / 625 (4-bar pods).
+    static final double X_POD_OFFSET_MM = 79.0;
+    static final double Y_POD_OFFSET_MM = -176.0;
     // 4-bar or swingarm pods (NOT CHECKED YET). The wrong kind makes every distance about 1.5 times too long
     // or too short; the "Pinpoint" line on the screen then shows pods / wheels far from 1.
     static final GoBildaPinpointDriver.GoBildaOdometryPods POD_KIND = GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD;
@@ -505,7 +513,8 @@ public class Auto6 extends LinearOpMode {
     // While it turns on the spot, the robot's middle stays put, but with wrong pod offsets the Pinpoint
     // thinks it moved: a circle the size of the error (simulator: 3.5 and 4.7 in. off gave 12 in. of error).
     // true = during turns on the spot the position comes from the wheels (they hardly move it in a turn),
-    // the heading still from the Pinpoint. Set it false once X_POD_OFFSET_MM / Y_POD_OFFSET_MM are measured.
+    // the heading still from the Pinpoint. Set it false once X_POD_OFFSET_MM / Y_POD_OFFSET_MM are measured
+    // (they are a log estimate so far, see there).
     static final boolean TURN_POSITION_FROM_WHEELS = true;
     // Pushing into a wall on purpose, the pods stop the moment the robot is on it (the wheels slip on and keep
     // counting, so Auto5 pushed till odometry got 3 in. "past" the wall or 0.6 s without progress). Within

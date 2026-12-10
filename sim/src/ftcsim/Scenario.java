@@ -159,7 +159,9 @@ public class Scenario implements Cloneable {
     public boolean pinpoint = true;             // "pinpoint" in the configuration (only Auto6 asks for it)
     public double costPinpointRead = 0.0025;    // s: one I2C bulk read of the Pinpoint (update())
     public double pinCalTime = 0.25;            // s the Pinpoint calibrates its IMU after resetPosAndIMU (status CALIBRATING)
-    public double podXOff = 0, podYOff = 0;     // mm, TRUE pod offsets (forward pod: left +; sideways pod: front +). Code: 0
+    // mm, TRUE pod offsets (forward pod: left +; sideways pod: front +). The robot's, as estimated from
+    // auto6-log-14's half turn and Jin's photo (2026-12-09); Auto6's X/Y_POD_OFFSET_MM say the same.
+    public double podXOff = 79, podYOff = -176;
     public double podScale = 1.0;               // TRUE inches per inch the Pinpoint reports (1.5 or 0.667 = wrong POD_KIND)
     public double podNoise = 0.002;             // fraction of each pod's travel, random
     public boolean podFlipX = false, podFlipY = false;  // a pod counts the wrong way (code's direction wrong)

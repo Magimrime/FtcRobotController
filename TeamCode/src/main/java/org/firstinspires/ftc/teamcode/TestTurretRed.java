@@ -111,7 +111,9 @@ public class TestTurretRed extends LinearOpMode {
     // ---------------- CAMERA: the same tag slot and settings as Auto3 ----------------
     private static final String CAMERA_NAME = "limelight";
     private static final int PIPE_TAGS = 1;
-    private static final double TAG_EXPOSURE = 1500, TAG_GAIN = 30, TAG_DOWNSCALE = 1;
+    private static final double TAG_DOWNSCALE = 1;
+    // The brightness of the tag slot (exposure, gain) is stored on the camera and tuned with Camera
+    // Detection's TAG TUNER; this file no longer writes it (it wrote 1500 and 30, undoing any tuning).
     // HIVE tags 30-45, 4 per CELL in a row, this many inches along the row from the CELL's middle.
     private static final double[] TAG_PLACE = {-6.5, -2.75, 2.75, 6.5};
     private static final String[] CELLS = {"RED SCORING", "RED AUDIENCE", "BLUE AUDIENCE", "BLUE SCORING"};
@@ -383,8 +385,7 @@ public class TestTurretRed extends LinearOpMode {
             limelight.reloadPipeline();  // a changed type only starts after a reload
             sleep(1000);
         }
-        setPipeline("{\"desc\":\"tags\",\"fiducial_size\":82.55,\"exposure\":" + TAG_EXPOSURE
-                + ",\"sensor_gain\":" + TAG_GAIN + ",\"fiducial_resdiv\":" + TAG_DOWNSCALE + "}");
+        setPipeline("{\"desc\":\"tags\",\"fiducial_size\":82.55,\"fiducial_resdiv\":" + TAG_DOWNSCALE + "}");
         return pipelineType();
     }
 

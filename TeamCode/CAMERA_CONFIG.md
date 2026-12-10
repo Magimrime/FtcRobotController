@@ -1,7 +1,9 @@
 # Camera config (FTC 33498)
 
 Everything the code sets up on the camera, and what each setting is good for.
-Checked against Auto3, Auto4, CameraDetection and TeleOp on 2026-11-21.
+Checked against Auto3, Auto4, CameraDetection and TeleOp on 2026-11-21. Tag slot brightness
+(exposure, gain, black level) changed on 2026-12-10: it is now tuned on the camera with Camera
+Detection's TAG TUNER, and no OpMode writes it at INIT any more.
 
 ## The camera
 
@@ -24,8 +26,9 @@ the ROBOT's left and right.
 
 The Limelight can only look for one thing at a time. Each thing has its own numbered slot, and the
 settings of every slot are stored on the camera itself, so they stay after a power cycle. The code
-writes them at INIT. The Limelight web page can change them too, but the code writes its own numbers
-again at the next INIT.
+writes most of them at INIT. The Limelight web page can change them too, but the code writes its own
+numbers again at the next INIT. The exception is the brightness of the tag slot (exposure, gain, black
+level): no OpMode writes it, so whatever was last set (TAG TUNER or web page) stays.
 
 | Slot | Type | Looks for | Set up by | Used by |
 |---|---|---|---|---|
@@ -43,9 +46,10 @@ The picture of an AprilTag slot is always black and white. Only color slots give
 | Setting | Value | Constant | What it does |
 |---|---|---|---|
 | Tag size | 82.55 mm (3.25 in.) | `fiducial_size` in setUp | Must match the real tags, or every distance is wrong. |
-| Exposure | 1500 | `TAG_EXPOSURE` (Auto3), `START_EXPOSURE` (Auto4) | How long each picture is lit. Higher = brighter, but blurrier when the robot moves. |
-| Gain | 30 | `TAG_GAIN` (Auto3), `GAIN` (Auto4) | Brightens the picture electronically. Higher = brighter but grainier. Grain makes tags harder to find. |
-| Detector downscale | 1 | `TAG_DOWNSCALE` (Auto3, Auto4) | See below. |
+| Exposure | on the camera (was 1500 = 15 ms until 2026-12-10) | none: Camera Detection TAG TUNER, dpad up / down | How long each picture is lit, in 0.01 ms. Higher = brighter, but blurrier when the robot moves. |
+| Gain | on the camera (was 30) | none: TAG TUNER, R1 / L1 | Brightens the picture electronically. Higher = brighter but grainier. Grain makes tags harder to find. |
+| Black level | on the camera | none: TAG TUNER, R2 / L2 | Higher = darker shadows. Limelight says 0 for AprilTags. |
+| Detector downscale | 1 | `TAG_DOWNSCALE` (Auto3, turret tests); TAG TUNER SQUARE to try others | See below. Auto3 and the turret tests set it back to 1 at INIT. |
 
 **Detector downscale** is how much the camera shrinks the picture before it searches it for tags.
 
@@ -100,7 +104,8 @@ These are starting guesses. How to tune them is at the top of CameraDetection.ja
 | See what the camera sees before a match | TeleOp, INIT, then menu > Camera Stream (slot 0, color) |
 | Check which HIVE tags the camera finds | Camera Detection: INIT, dpad right once ("Look: TAGS only"), then Camera Stream. Found tags get a green box with their number. |
 | Tune a ball color | Camera Detection: dpad to that color, then the Limelight web page |
-| See the camera's stored settings | Camera Detection: dpad to the look, then Y |
+| See the camera's stored settings | Camera Detection: dpad to the look, then TRIANGLE |
+| Fix tags that are in the picture but not found | Camera Detection (starts on TAGS): read the Picture and TAG CHECKS lines, then CROSS (finds the best brightness by itself). See "Tags in the picture but not found" below. |
 | Check the aim before a match | Auto3 INIT: the "Camera" line says the CELL, distance and whether it will turn |
 
 **Reading the Camera Stream:** it is one picture per tap. The two small green numbers in the top left
@@ -110,6 +115,35 @@ The gamepad doesn't work while the Camera Stream is open.
 
 **The Limelight web page:** plug the camera's USB cable into a laptop instead of the Control Hub and open
 http://limelight.local:5801 (or http://172.29.0.1:5801). Plug it back into the Control Hub afterwards.
+
+## Tags in the picture but not found
+
+Camera Detection, INIT. It starts on the TAGS look with the TAG TUNER on. Put the robot still, a CELL
+in view. Close the Camera Stream first: the gamepad does nothing while it is open.
+
+1. **Read the `Camera:` line.** It must say `from slot 1 (AprilTags)`. If it says `color`, the camera is on
+   a color slot (TeleOp puts it on slot 0 for its Camera Stream) and can't find tags at all.
+2. **Read `TAG CHECKS`.** Wrong tag family (must be 36h11), an ID filter, slot 1 not an AprilTag slot,
+   or **NO 3D** (tags found but without a 3D position, so no distance: Full 3D is off, seen on our robot
+   on 2026-12-09). Fix those first, brightness won't help. Camera Detection's INIT turns Full 3D on
+   when it finds the camera's setting for it; otherwise the web page does it.
+3. **Read `Picture:`.** TOO DARK = even the whites of the picture are grey. TOO BRIGHT = even the blacks are.
+4. **Press CROSS.** It tries 9 brightness settings (under 20 s), counts the tags at each and keeps the
+   middle of the best ones, saved on the camera. Or step by hand: dpad up / down exposure, R1 / L1 gain,
+   R2 / L2 black level, CIRCLE undo.
+5. **Read `camera found:`** under HIVE TAGS. It lists every tag the camera itself found and how many
+   pixels wide the smallest was. Under about 20 px tags get missed: go closer, downscale 1.
+
+If CROSS says "NO TAG at any brightness", the brightness is not the problem: see TAG CHECKS, the
+distance (pixel width), the angle, and that the tags are flat and not shiny under the lights.
+
+**The same on the Limelight web page** (laptop, camera's USB cable, http://limelight.local:5801):
+pick pipeline 1 ("tags") at the top. Input tab: Exposure (raise until the tags' white is white, not
+grey), Black Level Offset 0, Sensor Gain (raise if the longest exposure is still too dark). Standard
+tab: Family 36h11, ID Filters empty, Detector Downscale 1, marker size 82.55. Advanced tab: Full 3D on
+(without it tags have no 3D position, so no distance). The picture on the page
+shows a green box on every tag found, so you can watch it while you move the sliders. Since 2026-12-10
+no OpMode overwrites exposure, gain or black level, so what you set there stays.
 
 ## Things to try if tags are still missed
 

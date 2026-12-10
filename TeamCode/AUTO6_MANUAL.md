@@ -81,7 +81,7 @@ Ports are listed in `TeamCode/HARDWARE_CONFIG.md`. The `biobuzz` config in the r
 | `Y_POD_OFFSET_MM` | 0 (not measured) | from Pinpoint Test |
 | `POD_KIND` | `goBILDA_4_BAR_POD` | 4-bar or swingarm, the pods on the robot |
 | `X_POD_DIRECTION` | `FORWARD` | what works in Pinpoint Test |
-| `Y_POD_DIRECTION` | `REVERSED` (since 2026-12-09) | what works in Pinpoint Test. With `FORWARD` every real run with the Pinpoint ended in `the Y pod counts BACKWARD` after an 8 in. sideways slide off the wall (run logs 8, 10, 11, 12). PinpointTest.java still says `FORWARD`: slide the robot to its left by hand there, Y should go **down** until that file is flipped too |
+| `Y_POD_DIRECTION` | `REVERSED` (since 2026-12-09) | what works in Pinpoint Test. With `FORWARD` every real run with the Pinpoint ended in `the Y pod counts BACKWARD` after an 8 in. sideways slide off the wall (run logs 8, 10, 11, 12). The Pinpoint Test on the hub may still be the old one with `FORWARD` (its Pods line then shows Y going **down** when the robot is slid to its left, which confirms the flip); the new PinpointTest.java (PR 18) says `REVERSED` and shows Y going up. Auto6's own **Pods** line in INIT shows Y going up |
 
 5. Build and install the app again.
 

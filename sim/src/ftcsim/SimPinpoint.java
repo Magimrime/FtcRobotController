@@ -100,8 +100,9 @@ public class SimPinpoint {
         if (s.podFlipY ^ (s.podMountBackY != codeFlipY)) podY = -podY;
         // counts (4-bar pods: 19.894 counts / mm; swingarm 13.263); the Pinpoint turns them back into inches with ITS pod kind
         double trueCountsPerMm = 19.89436789, codeCountsPerMm = codeFourBar ? 19.89436789 : 13.26291192;
-        ticksX += podX * MM_PER_IN * trueCountsPerMm;  // (the code's direction is already in podX / podY)
-        ticksY += podY * MM_PER_IN * trueCountsPerMm;
+        // The raw counters ignore the code's direction (as on the real Pinpoint): only the position uses it.
+        ticksX += podX * MM_PER_IN * trueCountsPerMm * (codeFlipX ? -1 : 1);
+        ticksY += podY * MM_PER_IN * trueCountsPerMm * (codeFlipY ? -1 : 1);
         double scale = trueCountsPerMm / codeCountsPerMm / s.podScale;
         double mX = podX * scale, mY = podY * scale;  // the pods as the Pinpoint reads them, inches
         // its IMU

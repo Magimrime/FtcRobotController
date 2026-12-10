@@ -3189,8 +3189,11 @@ public class Auto6 extends LinearOpMode {
         telemetry.addData("Odometry", odometryLine());
         if (pinpoint != null) {
             // Push the robot by hand in INIT to check the pods (as in Pinpoint Test): forward = X up, to its left = Y up.
+            // The Pinpoint's raw counters ignore setEncoderDirections (only its position uses it), so the
+            // direction settings are applied here.
             telemetry.addData("Pods", "X %d  Y %d (push it forward: X goes up; to its left: Y goes up)",
-                    pinpoint.getEncoderX(), pinpoint.getEncoderY());
+                    pinpoint.getEncoderX() * (X_POD_DIRECTION == GoBildaPinpointDriver.EncoderDirection.REVERSED ? -1 : 1),
+                    pinpoint.getEncoderY() * (Y_POD_DIRECTION == GoBildaPinpointDriver.EncoderDirection.REVERSED ? -1 : 1));
         }
         telemetry.addData("Turret", turretNote);
         if (!imuNote.isEmpty()) {

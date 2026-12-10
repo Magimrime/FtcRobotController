@@ -123,8 +123,10 @@ in view. Close the Camera Stream first: the gamepad does nothing while it is ope
 
 1. **Read the `Camera:` line.** It must say `from slot 1 (AprilTags)`. If it says `color`, the camera is on
    a color slot (TeleOp puts it on slot 0 for its Camera Stream) and can't find tags at all.
-2. **Read `TAG CHECKS`.** Wrong tag family (must be 36h11), an ID filter, slot 1 not an AprilTag slot:
-   fix those on the web page first, brightness won't help.
+2. **Read `TAG CHECKS`.** Wrong tag family (must be 36h11), an ID filter, slot 1 not an AprilTag slot,
+   or **NO 3D** (tags found but without a 3D position, so no distance: Full 3D is off, seen on our robot
+   on 2026-12-09). Fix those first, brightness won't help. Camera Detection's INIT turns Full 3D on
+   when it finds the camera's setting for it; otherwise the web page does it.
 3. **Read `Picture:`.** TOO DARK = even the whites of the picture are grey. TOO BRIGHT = even the blacks are.
 4. **Press CROSS.** It tries 9 brightness settings (under 20 s), counts the tags at each and keeps the
    middle of the best ones, saved on the camera. Or step by hand: dpad up / down exposure, R1 / L1 gain,
@@ -138,7 +140,8 @@ distance (pixel width), the angle, and that the tags are flat and not shiny unde
 **The same on the Limelight web page** (laptop, camera's USB cable, http://limelight.local:5801):
 pick pipeline 1 ("tags") at the top. Input tab: Exposure (raise until the tags' white is white, not
 grey), Black Level Offset 0, Sensor Gain (raise if the longest exposure is still too dark). Standard
-tab: Family 36h11, ID Filters empty, Detector Downscale 1, marker size 82.55. The picture on the page
+tab: Family 36h11, ID Filters empty, Detector Downscale 1, marker size 82.55. Advanced tab: Full 3D on
+(without it tags have no 3D position, so no distance). The picture on the page
 shows a green box on every tag found, so you can watch it while you move the sliders. Since 2026-12-10
 no OpMode overwrites exposure, gain or black level, so what you set there stays.
 

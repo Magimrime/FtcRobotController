@@ -66,7 +66,9 @@ import java.util.TreeSet;
  * Auto4 and the turret tests used to write 1500 and 30 at every INIT, which undid any tuning), so what
  * you tune here is what they all get. Auto3 and the turret tests do still set DOWNSCALE back to 1.
  * The TAG CHECKS lines name other reasons for missed tags: the wrong tag family, an ID filter, a slot
- * that is not an AprilTag slot, tags too few pixels wide.
+ * that is not an AprilTag slot, tags too few pixels wide, and FULL 3D off (tags found, but with no
+ * 3D position, so no distance: what the robot showed on 2026-12-09). INIT turns Full 3D on when it
+ * finds the camera's setting for it (WRITE_SETTINGS); the SETUP line of slot 1 says so.
  *
  * The Limelight can only look for ONE thing at a time (it has numbered "slots", one per thing).
  * ALL takes turns: about half a second for each, so every line is a few seconds old at most and
@@ -274,6 +276,15 @@ public class CameraDetection extends LinearOpMode {
         String exposureKey, gainKey, blackKey, downscaleKey, familyKey, filterKey;
         double exposure = Double.NaN, gain = Double.NaN, black = Double.NaN, downscale = Double.NaN;
         String type = "", family = "", filter = "";
+        // FULL 3D (Limelight web page: the AprilTag pipeline's Advanced tab). Without it the camera
+        // finds tags but gives them no 3D position, so no distance. Its name on the camera is not
+        // known for sure: any setting with "3d" and "skip" in its name (on = 0), or "3d" and
+        // "full" / "enable" (on = 1).
+        String full3dKey;      // null = no such setting found
+        boolean full3dIsSkip;  // the setting means "skip 3D" (0 = 3D on)
+        int full3dOn = -1;     // 1 = on, 0 = off, -1 = not known
+        Object full3dValue;    // as the camera has it
+        String threeD = "";    // every setting with "3d" in its name, with its value (to find the right one)
         double[] atInit;  // exposure, gain, black level, downscale when INIT was pressed (CIRCLE = undo)
     }
 
@@ -300,6 +311,7 @@ public class CameraDetection extends LinearOpMode {
     // The TAG TUNER.
     final TagSlot tag = new TagSlot();
     String tunerNote = "";  // what the last tuner button did
+    int no3dSeen = -1;      // the last tag look: 1 = tags found but none with a 3D position, 0 = some with, -1 = not known
     final List<String> searchLines = new ArrayList<>();  // the last brightness search (CROSS), for the screen
     // How bright the picture is, 0 = black to 255 = white (-1 = no picture yet): the average, the
     // brightest twentieth of the picture ("whites") and the darkest twentieth ("blacks").
@@ -426,7 +438,13 @@ public class CameraDetection extends LinearOpMode {
             tunerNote = name + " is already at the " + (up ? "top" : "bottom") + " of the tuner's steps: " + number(next);
             return;
         }
-        sendTag(name + " " + number(now) + " -> " + number(next), key, next);
+        if (sendTag(name + " " + number(now) + " -> " + number(next), key, next)) {
+            double kept = name.equals("exposure") ? tag.exposure : name.equals("gain") ? tag.gain
+                    : name.equals("black level") ? tag.black : tag.downscale;
+            if (!Double.isNaN(kept) && Math.abs(kept - next) > 0.01) {
+                tunerNote += " (the camera kept " + number(kept) + ")";
+            }
+        }
     }
 
     /** The next number in steps above (up) or below (down) now; the last / first one when there is none. */
@@ -510,6 +528,31 @@ public class CameraDetection extends LinearOpMode {
         tag.type = slot.optString("pipeline_type");
         tag.family = tag.familyKey == null ? "" : slot.optString(tag.familyKey);
         tag.filter = tag.filterKey == null ? "" : slot.optString(tag.filterKey);
+        tag.full3dKey = null;
+        tag.full3dOn = -1;
+        tag.full3dValue = null;
+        StringBuilder threeD = new StringBuilder();
+        for (Iterator<String> keys = slot.keys(); keys.hasNext(); ) {
+            String key = keys.next();
+            String low = key.toLowerCase();
+            if (!low.contains("3d")) {
+                continue;
+            }
+            threeD.append(threeD.length() == 0 ? "" : ", ").append(key).append('=').append(slot.opt(key));
+            boolean skip = low.contains("skip");
+            if (skip || (tag.full3dKey == null && (low.contains("full") || low.contains("enable")))) {
+                if (tag.full3dKey == null || !tag.full3dIsSkip) {  // a "skip" setting wins
+                    tag.full3dKey = key;
+                    tag.full3dIsSkip = skip;
+                }
+            }
+        }
+        tag.threeD = threeD.toString();
+        if (tag.full3dKey != null) {
+            tag.full3dValue = slot.opt(tag.full3dKey);
+            int set = isSet(tag.full3dValue);
+            tag.full3dOn = set < 0 ? -1 : (tag.full3dIsSkip ? 1 - set : set);
+        }
         tag.read = true;
         return true;
     }
@@ -532,6 +575,36 @@ public class CameraDetection extends LinearOpMode {
 
     static double numberIn(JSONObject slot, String key) {
         return key == null ? Double.NaN : slot.optDouble(key, Double.NaN);
+    }
+
+    /** 1 for true / non-zero, 0 for false / 0, -1 for anything else. */
+    static int isSet(Object value) {
+        if (value instanceof Boolean) {
+            return (Boolean) value ? 1 : 0;
+        }
+        try {
+            return Double.parseDouble(String.valueOf(value)) != 0 ? 1 : 0;
+        } catch (NumberFormatException e) {
+            String word = String.valueOf(value).trim().toLowerCase();
+            return word.equals("true") ? 1 : word.equals("false") ? 0 : -1;
+        }
+    }
+
+    /**
+     * Turns FULL 3D on in the tag slot, if the camera has a setting for it and it is off. The camera
+     * must be running the tag slot. Sends the same kind of value the camera has (true/false or 1/0).
+     * Returns what happened, or "" when there was nothing to do.
+     */
+    String turnOn3d() {
+        if (tag.full3dKey == null || tag.full3dOn != 0) {
+            return "";
+        }
+        boolean want = !tag.full3dIsSkip;
+        Object value = tag.full3dValue instanceof Boolean ? (Object) want : (Object) (want ? 1 : 0);
+        String was = tag.full3dKey + "=" + tag.full3dValue;
+        sendTag("Full 3D on", tag.full3dKey, value);
+        return tag.full3dOn == 1 ? "FULL 3D turned ON (" + was + " -> " + tag.full3dValue + ")"
+                : "tried to turn FULL 3D on (" + was + "), the camera kept " + tag.full3dValue;
     }
 
     /**
@@ -724,6 +797,13 @@ public class CameraDetection extends LinearOpMode {
         if (tag.black > 0) {
             checks.add("black level " + number(tag.black) + ": Limelight says 0 for tags. L2 to lower it");
         }
+        if (no3dSeen == 1 || (tag.full3dOn == 0 && no3dSeen != 0)) {
+            checks.add((no3dSeen == 1 ? "NO 3D: tags are found but none has a 3D position (no distance)"
+                    : "FULL 3D is OFF (" + tag.full3dKey + "=" + tag.full3dValue + "): tags will have no distance")
+                    + ". Web page: slot 1, Advanced tab, Full 3D on"
+                    + (WRITE_SETTINGS && tag.full3dKey != null ? ", or press INIT again (it turns it on)" : ""));
+            checks.add("  3D settings on the camera: " + (tag.threeD.isEmpty() ? "none with \"3d\" in the name" : tag.threeD));
+        }
         return checks;
     }
 
@@ -859,7 +939,11 @@ public class CameraDetection extends LinearOpMode {
                 if (raw.noTarget > 0) {
                     look.lines.add("  in " + raw.noTarget + " of them the camera still said \"no target\": Auto3 and the turret tests skip those");
                 }
+                if (raw.foundNo3d > 0 && raw.foundWith3d == 0) {
+                    look.lines.add("  NONE has a 3D position, so no distance: FULL 3D is off. See TAG CHECKS");
+                }
             }
+            no3dSeen = raw.foundNo3d > 0 && raw.foundWith3d == 0 ? 1 : raw.foundWith3d > 0 ? 0 : no3dSeen;
             for (Cell cell : cells) {
                 StringBuilder ids = new StringBuilder();
                 for (int t = 0; t < 4; t++) {
@@ -1081,6 +1165,15 @@ public class CameraDetection extends LinearOpMode {
         }
         if (pictures && readTagSlot()) {
             tag.atInit = new double[]{tag.exposure, tag.gain, tag.black, tag.downscale};
+            // FULL 3D off = tags without a 3D position = no distances (seen on the robot 2026-12-09).
+            if (WRITE_SETTINGS && tag.full3dOn == 0) {
+                telemetry.addLine("Setting up the camera: turning Full 3D on ...");
+                telemetry.update();
+                String done = goToSlot(Auto3.PIPE_TAGS) ? turnOn3d()
+                        : "Full 3D is OFF; NOT changed: the camera did not switch to the tag slot";
+                looks.get(0).setup += ". " + done;
+                tunerNote = done;
+            }
         }
         // The Limelight's video: for the Picture line, and on the Camera Stream (INIT only).
         picture = new Picture(limelightAddress());
@@ -1500,6 +1593,7 @@ public class CameraDetection extends LinearOpMode {
         public final int[] found = new int[LAST_TAG - FIRST_TAG + 1];  // times the camera found each tag 30-45
         public int picturesWithTags;   // pictures with at least one tag (any id) in them
         public int noTarget;           // ... of which the camera still said "no target" (isValid false)
+        public int foundWith3d, foundNo3d;  // HIVE tags found with / without a 3D position (Full 3D off = none with)
         public double smallestPixels = Double.NaN;  // width of the smallest tag found, in pixels of the picture
 
         public void clear() {
@@ -1508,7 +1602,7 @@ public class CameraDetection extends LinearOpMode {
                 noPlace[i] = tooFar[i] = found[i] = 0;
             }
             otherTags.clear();
-            pictures = picturesWithTags = noTarget = 0;
+            pictures = picturesWithTags = noTarget = foundWith3d = foundNo3d = 0;
             smallestPixels = Double.NaN;
         }
 
@@ -1526,6 +1620,12 @@ public class CameraDetection extends LinearOpMode {
                     int id = tag.getFiducialId();
                     if (id >= FIRST_TAG && id <= LAST_TAG) {
                         found[id - FIRST_TAG]++;
+                        Pose3D pose = tag.getTargetPoseCameraSpace();
+                        if (pose != null && pose.getPosition().z > 0) {
+                            foundWith3d++;
+                        } else {
+                            foundNo3d++;
+                        }
                     }
                     double wide = pixelsWide(tag);
                     if (!Double.isNaN(wide) && !(wide >= smallestPixels)) {

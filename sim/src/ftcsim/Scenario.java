@@ -164,8 +164,9 @@ public class Scenario implements Cloneable {
     public double podNoise = 0.002;             // fraction of each pod's travel, random
     public boolean podFlipX = false, podFlipY = false;  // a pod counts the wrong way (code's direction wrong)
     // How the real robot's pods are mounted: true = that pod counts backward while the code says FORWARD.
-    // Y: the run logs of 2026-12-08/09 (auto6-log-8, 10, 11, 12) all say "the Y pod counts BACKWARD".
-    public boolean podMountBackX = false, podMountBackY = true;
+    // Measured by hand on 2026-12-09, with the two pod cables in the right ports (X port = forward pod):
+    // the forward pod counts up going BACKWARD, the sideways pod counts up going LEFT.
+    public boolean podMountBackX = true, podMountBackY = false;
     public boolean podDeadX = false, podDeadY = false;  // a pod not touching the floor: counts nothing
     public double pinImuDrift = 0.004;          // deg/s drift of the Pinpoint's own IMU
     public double pinImuScale = 0.0005;         // fraction of turn it reads too much

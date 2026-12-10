@@ -474,13 +474,20 @@ public class Auto6 extends LinearOpMode {
     // or too short; the "Pinpoint" line on the screen then shows pods / wheels far from 1.
     static final GoBildaPinpointDriver.GoBildaOdometryPods POD_KIND = GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD;
     // The X pod must count UP when the robot moves forward (intake first), the Y pod when it moves to its LEFT.
-    static final GoBildaPinpointDriver.EncoderDirection X_POD_DIRECTION = GoBildaPinpointDriver.EncoderDirection.FORWARD;
-    // Y is REVERSED since 2026-12-09: with FORWARD every real run with the Pinpoint (auto6-log-8, 10, 11, 12)
-    // ended in "the Y pod counts BACKWARD". Backing off the wall the Pinpoint read a drift to the left,
-    // the robot corrected to the right, the Pinpoint read more left, and it slid about 8 in. sideways in
-    // under a second (from the far-wall spot: over the midline) before the check switched to the wheels.
-    // That was the "moves too far to one side". Check with Pinpoint Test: slid to its LEFT by hand, Y goes up.
-    static final GoBildaPinpointDriver.EncoderDirection Y_POD_DIRECTION = GoBildaPinpointDriver.EncoderDirection.REVERSED;
+    //
+    // MEASURED ON THE ROBOT, 2026-12-09 (Jin pushed it by hand, raw counts): the two pods were plugged into
+    // each other's ports. Slid one tile to its right: the X port's count fell by 12,304, the Y port's hardly
+    // moved. Pulled one tile back: the Y port's count ROSE by 11,437, the X port's hardly moved. So the X port
+    // had the SIDEWAYS pod and the Y port the FORWARD pod: the Pinpoint took backing off the wall for a
+    // slide to the side, the robot "corrected" sideways, and that was the "moves too far to one side"
+    // (run logs 8, 10, 11, 12). 12,304 counts a tile = 4-bar pods, as POD_KIND says.
+    //
+    // THESE TWO SETTINGS ARE FOR THE CABLES SWAPPED BACK (X port = the forward pod, Y port = the sideways
+    // pod): the forward pod counts up going BACKWARD, so X is REVERSED; the sideways pod counts up going
+    // LEFT, so Y is FORWARD. Check after any re-plugging, in INIT on the Pods line: pushed forward one tile
+    // X goes up by about 12,100, slid to its left one tile Y goes up by about 12,100.
+    static final GoBildaPinpointDriver.EncoderDirection X_POD_DIRECTION = GoBildaPinpointDriver.EncoderDirection.REVERSED;
+    static final GoBildaPinpointDriver.EncoderDirection Y_POD_DIRECTION = GoBildaPinpointDriver.EncoderDirection.FORWARD;
     // CHECKS WHILE DRIVING (each is reported on the screen and in the log). The robot drives on the wheels
     // + IMU instead, for the rest of the run, if a pod counts the WRONG WAY (after POD_CHECK in. of the
     // wheels moving that way, the pod mostly went the other way) or hardly at all (under POD_DEAD of what

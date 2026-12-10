@@ -3148,7 +3148,10 @@ public class Auto6 extends LinearOpMode {
             previewAt = Math.min(total, (previewClock.seconds() % loop) * PREVIEW_SPEED);
             preview = planPose(plan, spotPose(startSpot)[0], spotPose(startSpot)[1], previewAt);
         }
-        telemetry.addLine("######## AUTO6 LIMELIGHT + PINPOINT ########");
+        // The title names what the position comes from right now: the CROSS pick, or the wheel encoders
+        // when the Pinpoint is picked but missing or switched off.
+        telemetry.addLine("######## AUTO6 LIMELIGHT + "
+                + (usePinpoint && pinpoint != null && !pinpointOff ? "PINPOINT" : "WHEEL ENCODERS") + " ########");
         telemetry.addLine(String.format(">> %s  |  %s %s  |  %s <<", alliance, spotName(startSpot), tile(blue, startSpot), upName(up)));
         showMap(plan, up, preview);  // right under the picks: the first thing to check
         if (preview != null) {

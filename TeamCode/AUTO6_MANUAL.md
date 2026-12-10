@@ -151,7 +151,7 @@ If nothing is pressed, Auto6 uses RED, AUDIENCE WALL, CAMERA, WHEEL ENCODERS. Th
 Example: red alliance, on the audience wall, audience-wall CELL up.
 
 ```
-######## AUTO6 LIMELIGHT + PINPOINT ########
+######## AUTO6 LIMELIGHT + WHEEL ENCODERS ########
 >> RED  |  AUDIENCE WALL C1  |  AUDIENCE CELL UP <<
  +WALL OPPOSITE AUDIENCE--+
 R|          O             |B
@@ -197,7 +197,7 @@ Check from top to bottom:
 4. **PLAN**: the steps and the time they should take. The step the `@` preview is in stands in `[brackets]`.
 5. **SHOOT**: `it sees N of the ... CELL's 4 tags: it will shoot from here`. `!! NO tag ... in view` means it will not shoot from this spot: normal when that CELL is down (it goes to the other one); if that CELL is up, turn the robot's back to it. `!! NO LIMELIGHT` / `no pictures` means it will not shoot at all.
 6. **Camera**: should start with **OK**. A **WARNING** means check the alliance and the spot (section 6).
-7. **Odometry**: **WHEEL ENCODERS + hub IMU** by default. After CROSS (X) it should say **PINPOINT READY**.
+7. **Odometry**: **WHEEL ENCODERS + hub IMU** by default. After CROSS (X) it should say **PINPOINT READY**. The title at the very top says the same: `AUTO6 LIMELIGHT + WHEEL ENCODERS` or `+ PINPOINT`.
 8. **Turret**: should say **OFF: held still**.
 9. **Heading** and **hub tilt**: on a flat floor the tilt is `+0 +0`.
 

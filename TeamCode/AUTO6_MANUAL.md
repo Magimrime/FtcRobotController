@@ -11,7 +11,7 @@ For a driver who has never run it. The same steps are on the one-page card below
 2. **INIT**: Driver Hub ▸ AUTONOMOUS ▸ **Auto6 Limelight** ▸ **INIT**. Hands off the robot for 1 second.
 3. **Pick** on either gamepad:
    * **CIRCLE** = RED, **TRIANGLE** = BLUE
-   * **dpad down** = NEAR-WALL spot (red C1, blue D6), **dpad up** = FAR-WALL spot (red C6, blue D1)
+   * **dpad up or down** = start spot: NEAR-WALL spot (red C1, blue D6) ↔ FAR-WALL spot (red C6, blue D1). Either button flips it; it starts on NEAR-WALL.
    * **SQUARE** = which CELL is up: CAMERA (the camera decides) → NEAR → FAR
    * **CROSS (X)** = what says where the robot is: **WHEEL ENCODERS** (default) ↔ PINPOINT
 4. **Check** the Driver Hub screen:
@@ -106,8 +106,8 @@ Auto6 checks the pods against the wheels while it drives. If a pod counts backwa
 
 | Start spot | Red tile | Blue tile | Front pressed on |
 |---|---|---|---|
-| NEAR-WALL (dpad down) | C1 | D6 | red: audience wall, blue: wall opposite the audience |
-| FAR-WALL (dpad up) | C6 | D1 | red: wall opposite the audience, blue: audience wall |
+| NEAR-WALL (the default) | C1 | D6 | red: audience wall, blue: wall opposite the audience |
+| FAR-WALL (press dpad up or down once) | C6 | D1 | red: wall opposite the audience, blue: audience wall |
 
 There is no side-wall start.
 
@@ -123,8 +123,7 @@ Select **Auto6 Limelight** and press **INIT**. **Don't touch the robot for about
 |---|---|
 | **CIRCLE** | RED alliance |
 | **TRIANGLE** | BLUE alliance |
-| **dpad down** | NEAR-WALL start spot |
-| **dpad up** | FAR-WALL start spot |
+| **dpad up** or **dpad down** | start spot: NEAR-WALL ↔ FAR-WALL (either button flips it, so one working button is enough) |
 | **SQUARE** | which CELL is up: CAMERA → NEAR → FAR → CAMERA ... |
 | **CROSS (X)** | what says where the robot is: WHEEL ENCODERS ↔ PINPOINT |
 
@@ -167,7 +166,8 @@ R| G       .v             |B
 R red wall  B blue wall  RED = us   N F start spots
 ^ robot (points where the intake faces)  U/d our CELL up/down
 h their HIVE  G GARDEN  L park  . route
-   CIRCLE red / TRIANGLE blue    dpad: down NEAR spot, up FAR spot
+   CIRCLE red / TRIANGLE blue
+   DPAD up or down start spot: [NEAR WALL]  far wall
    CROSS (X) position by: [WHEEL ENCODERS]  pinpoint
    SQUARE up CELL: [CAMERA] near  far   (the camera sees it)
 CHECK: robot on tile C1, front FLAT on the AUDIENCE wall, back to the RED HIVE

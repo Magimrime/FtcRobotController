@@ -95,8 +95,8 @@ import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
  *
  * BEFORE START (INIT), with either gamepad (REV gamepad symbols; an Xbox-style pad has B / Y / X there):
  *   CIRCLE / TRIANGLE  alliance: CIRCLE = RED, TRIANGLE = BLUE
- *   dpad down          start on the NEAR-WALL spot (red C1, blue D6): Auto3's start
- *   dpad up            start on the FAR-WALL spot  (red C6, blue D1)
+ *   dpad up or down    start spot: NEAR-WALL spot (red C1, blue D6: Auto3's start) <-> FAR-WALL spot
+ *                      (red C6, blue D1). Either button flips it, so one button alone reaches both.
  *   SQUARE             which CELL is up: CAMERA (the camera decides) -> NEAR -> FAR -> CAMERA ...
  *   CROSS (X)          what says where the robot is: WHEEL ENCODERS (+ the Control Hub IMU) <-> PINPOINT
  * The screen shows the picks in big letters and draws the field the way the audience sees it,
@@ -3042,15 +3042,20 @@ public class Auto6 extends LinearOpMode {
     // ================================================================ THE PICKS
 
     /**
-     * INIT: CIRCLE (b) / TRIANGLE (y) alliance, dpad down / up start spot, SQUARE (x) which CELL is up,
+     * INIT: CIRCLE (b) / TRIANGLE (y) alliance, dpad up or down flips the start spot, SQUARE (x) which CELL is up,
      * CROSS (a, the X button of a PlayStation-style pad) wheel encoders / Pinpoint. Either gamepad.
      */
     void readPicks() {
         boolean moved = false;
         if (gamepad1.bWasPressed() | gamepad2.bWasPressed()) { blue = false; moved = true; }  // b = CIRCLE. Single | so both are read
         if (gamepad1.yWasPressed() | gamepad2.yWasPressed()) { blue = true; moved = true; }  // y = TRIANGLE
-        if (gamepad1.dpadDownWasPressed() | gamepad2.dpadDownWasPressed()) { startSpot = NEAR; moved = true; }
-        if (gamepad1.dpadUpWasPressed() | gamepad2.dpadUpWasPressed()) { startSpot = FAR; moved = true; }
+        // Either dpad button flips the spot. (Before, down only meant NEAR, which is where it starts,
+        // so the first press of down changed nothing on the screen.)
+        if (gamepad1.dpadDownWasPressed() | gamepad2.dpadDownWasPressed()
+                | gamepad1.dpadUpWasPressed() | gamepad2.dpadUpWasPressed()) {
+            startSpot = startSpot == NEAR ? FAR : NEAR;
+            moved = true;
+        }
         if (gamepad1.xWasPressed() | gamepad2.xWasPressed()) { upPick = (upPick + 1) % 3; }  // x = SQUARE
         if (gamepad1.aWasPressed() | gamepad2.aWasPressed()) { usePinpoint = !usePinpoint; moved = true; }  // a = CROSS
         if (moved) {
@@ -3084,7 +3089,8 @@ public class Auto6 extends LinearOpMode {
         telemetry.addLine("######## AUTO6 LIMELIGHT + PINPOINT ########");
         telemetry.addLine(String.format(">> %s  |  %s %s  |  %s <<", alliance, SPOT_NAMES[startSpot], tile(blue, startSpot), UP_NAMES[up]));
         showMap(plan, up);  // right under the picks: the first thing to check
-        telemetry.addLine("   CIRCLE red / TRIANGLE blue    dpad: down NEAR spot, up FAR spot");
+        telemetry.addLine("   CIRCLE red / TRIANGLE blue");
+        telemetry.addLine("   DPAD up or down start spot: " + (startSpot == FAR ? " near wall  [FAR WALL]" : "[NEAR WALL]  far wall"));
         telemetry.addLine("   CROSS (X) position by: " + (usePinpoint ? " wheel encoders  [PINPOINT]" : "[WHEEL ENCODERS]  pinpoint")
                 + (usePinpoint && pinpoint == null ? "   (NO pinpoint in the configuration: wheel encoders)" : ""));
         telemetry.addLine("   SQUARE up CELL: " + (upPick == PICK_CAMERA ? "[CAMERA] near  far" : upPick == PICK_NEAR ? " camera [NEAR] far" : " camera  near [FAR]")

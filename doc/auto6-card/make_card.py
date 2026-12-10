@@ -73,10 +73,10 @@ def field_svg():
     p.append(cell(85, 82, BLUE, "near"))
     p.append(cell(85, 62, BLUE, "far"))
     # start spots
-    p.append(robot(60, 8.5, "down", RED, "RED NEAR", "C1 · dpad ▼"))
-    p.append(robot(62, 135.5, "up", RED, "RED FAR", "C6 · dpad ▲"))
-    p.append(robot(84, 135.5, "up", BLUE, "BLUE NEAR", "D6 · dpad ▼"))
-    p.append(robot(82, 8.5, "down", BLUE, "BLUE FAR", "D1 · dpad ▲"))
+    p.append(robot(60, 8.5, "down", RED, "RED NEAR", "C1 · default"))
+    p.append(robot(62, 135.5, "up", RED, "RED FAR", "C6 · dpad"))
+    p.append(robot(84, 135.5, "up", BLUE, "BLUE NEAR", "D6 · default"))
+    p.append(robot(82, 8.5, "down", BLUE, "BLUE FAR", "D1 · dpad"))
     p.append('</svg>')
     return "\n".join(p)
 
@@ -113,8 +113,8 @@ def gamepad_svg():
         out.append(f'<text x="{tx2}" y="{y2+24}" text-anchor="{anchor}" font-size="16" fill="{INK}">{sub}</text>')
         return "\n".join(out)
 
-    p.append(callout(dx, dy-40, 236, 48, "end", "▲ FAR-WALL spot", INK, "dpad up · red C6 / blue D1"))
-    p.append(callout(dx, dy+40, 236, 250, "end", "▼ NEAR-WALL spot", INK, "dpad down · red C1 / blue D6"))
+    p.append(callout(dx, dy-40, 236, 48, "end", "▲ start spot", INK, "flips NEAR ↔ FAR wall"))
+    p.append(callout(dx, dy+40, 236, 250, "end", "▼ start spot", INK, "same: NEAR ↔ FAR wall"))
     p.append(callout(pos["tri"][0], pos["tri"][1]-19, 745, 40, "start", "TRIANGLE = BLUE", BLUE, "alliance"))
     p.append(callout(pos["cir"][0]+19, pos["cir"][1], 760, 140, "start", "CIRCLE = RED", RED, "alliance"))
     p.append(callout(pos["crs"][0]+14, pos["crs"][1]+13, 722, 216, "start", "CROSS (X) = position", "#0f766e", "by WHEELS ↔ PINPOINT"))

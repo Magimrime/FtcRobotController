@@ -41,6 +41,8 @@ import java.util.Locale;
  *        push it FORWARD (intake first): the X pod count must go UP
  *        push it to its LEFT:            the Y pod count must go UP
  *      If one goes down instead, flip X_POD_DIRECTION or Y_POD_DIRECTION below.
+ *      The "Pods" line shows the counts the way the Pinpoint uses them, after those two settings.
+ *      (The Pinpoint's own raw counters ignore the settings: the log file keeps those raw counts.)
  *      The Pinpoint line must say READY. "POD NOT DETECTED": check that pod's cable.
  *   4. Measure X_POD_OFFSET_MM and Y_POD_OFFSET_MM below. Until then, turning on the spot makes
  *      the Pinpoint position move in a small circle although the robot stays put.
@@ -79,10 +81,13 @@ public class PinpointTest extends LinearOpMode {
     private static final GoBildaPinpointDriver.GoBildaOdometryPods POD_KIND =
             GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD;
     // FORWARD or REVERSED: the X pod must count up when the robot moves forward, the Y pod when it moves left.
+    // KEEP BOTH EQUAL to Auto6's.
     private static final GoBildaPinpointDriver.EncoderDirection X_POD_DIRECTION =
             GoBildaPinpointDriver.EncoderDirection.FORWARD;
+    // REVERSED: Auto6's run logs of 2026-12-09 showed the sideways pod counting backward (the Pinpoint
+    // said "drifting left" while the robot slid right, about 8 in.).
     private static final GoBildaPinpointDriver.EncoderDirection Y_POD_DIRECTION =
-            GoBildaPinpointDriver.EncoderDirection.FORWARD;
+            GoBildaPinpointDriver.EncoderDirection.REVERSED;
 
     // ================================================================ WHEELS + IMU (as Auto5 and Odometry Test)
 
@@ -401,7 +406,13 @@ public class PinpointTest extends LinearOpMode {
     }
 
     private String podLine() {
-        return String.format(Locale.US, "Pods: X %7d   Y %7d  (counts)", pinpoint.getEncoderX(), pinpoint.getEncoderY());
+        return String.format(Locale.US, "Pods: X %7d   Y %7d  (counts)",
+                counted(pinpoint.getEncoderX(), X_POD_DIRECTION), counted(pinpoint.getEncoderY(), Y_POD_DIRECTION));
+    }
+
+    /** A pod's raw count turned the way the Pinpoint uses it: the raw counters ignore setEncoderDirections. */
+    private static int counted(int raw, GoBildaPinpointDriver.EncoderDirection direction) {
+        return direction == GoBildaPinpointDriver.EncoderDirection.REVERSED ? -raw : raw;
     }
 
     // ================================================================ THE SCREEN

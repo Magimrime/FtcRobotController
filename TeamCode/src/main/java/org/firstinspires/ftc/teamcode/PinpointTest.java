@@ -37,10 +37,12 @@ import java.util.Locale;
  *   1. Robot Configuration: the Pinpoint is an I2C device of type "goBILDA Pinpoint Odometry
  *      Computer", named "pinpoint" (PINPOINT_NAME below), on the I2C port its cable goes into.
  *   2. Don't touch the robot when you press INIT: the Pinpoint calibrates its IMU then.
- *   3. In INIT push the robot by hand and watch the "Pods" line:
- *        push it FORWARD (intake first): the X pod count must go UP
- *        push it to its LEFT:            the Y pod count must go UP
- *      If one goes down instead, flip X_POD_DIRECTION or Y_POD_DIRECTION below.
+ *   3. In INIT push the robot by hand and watch the "Pods" line (4-bar pods: about 12,100 counts a tile):
+ *        push it FORWARD (intake first): the X pod count must go UP, Y hardly moves
+ *        push it to its LEFT:            the Y pod count must go UP, X hardly moves
+ *      If the OTHER count moves, the two pod cables are in each other's ports: swap them at the
+ *      Pinpoint (the X port takes the pod that rolls forward). Then, if one goes down instead,
+ *      flip X_POD_DIRECTION or Y_POD_DIRECTION below.
  *      The "Pods" line shows the counts the way the Pinpoint uses them, after those two settings.
  *      (The Pinpoint's own raw counters ignore the settings: the log file keeps those raw counts.)
  *      The Pinpoint line must say READY. "POD NOT DETECTED": check that pod's cable.
@@ -77,17 +79,20 @@ public class PinpointTest extends LinearOpMode {
     private static final double X_POD_OFFSET_MM = 0.0;
     private static final double Y_POD_OFFSET_MM = 0.0;
     // Which goBILDA pods: 4-bar or swingarm. The wrong kind makes every Pinpoint distance about 1.5
-    // times too long or too short (48 in. reads about 72 or 32).
+    // times too long or too short (48 in. reads about 72 or 32). 4-bar checked 2026-12-09: about 12,300
+    // counts for a one-tile push (4-bar: 12,128; swingarm would be 8,085).
     private static final GoBildaPinpointDriver.GoBildaOdometryPods POD_KIND =
             GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD;
     // FORWARD or REVERSED: the X pod must count up when the robot moves forward, the Y pod when it moves left.
     // KEEP BOTH EQUAL to Auto6's.
+    // Jin's hand pushes of 2026-12-09 (raw counts) found the two pod cables in each other's ports: one tile
+    // to the right moved the X port by -12,304, one tile back moved the Y port by +11,437. These settings
+    // are for the cables SWAPPED BACK (X port = forward pod, Y port = sideways pod): the forward pod counts
+    // up going backward, so X is REVERSED; the sideways pod counts up going left, so Y is FORWARD.
     private static final GoBildaPinpointDriver.EncoderDirection X_POD_DIRECTION =
-            GoBildaPinpointDriver.EncoderDirection.FORWARD;
-    // REVERSED: Auto6's run logs of 2026-12-09 showed the sideways pod counting backward (the Pinpoint
-    // said "drifting left" while the robot slid right, about 8 in.).
-    private static final GoBildaPinpointDriver.EncoderDirection Y_POD_DIRECTION =
             GoBildaPinpointDriver.EncoderDirection.REVERSED;
+    private static final GoBildaPinpointDriver.EncoderDirection Y_POD_DIRECTION =
+            GoBildaPinpointDriver.EncoderDirection.FORWARD;
 
     // ================================================================ WHEELS + IMU (as Auto5 and Odometry Test)
 
@@ -191,6 +196,8 @@ public class PinpointTest extends LinearOpMode {
                 telemetry.addLine(podLine());
                 telemetry.addLine("Push the robot FORWARD: X pod must go UP.");
                 telemetry.addLine("Push it to its LEFT:    Y pod must go UP.");
+                telemetry.addLine("The other pod hardly moves. If it is the one");
+                telemetry.addLine("that moves, swap the two pod cables.");
             }
             telemetry.addLine("Control Hub IMU: " + (imu != null ? "found" : "NOT in the configuration, wheels-only heading"));
             telemetry.update();

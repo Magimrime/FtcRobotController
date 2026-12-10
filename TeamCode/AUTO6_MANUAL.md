@@ -169,14 +169,15 @@ R| G       .v             |B
  +--------AUDIENCE--------+
 R red wall  B blue wall  RED = us   A O start spots
 ^ robot (points where the intake faces)  U/d our CELL up/down
-h their HIVE  G GARDEN  L park  . route
+h their HIVE  G GARDEN  L park  . route  @ preview
+@ preview of the plan:  7.0 s of 29.0   now: GARDEN
    CIRCLE red / TRIANGLE blue
    DPAD up or down start: [AUDIENCE WALL]  opposite wall
    CROSS (X) position by: [WHEEL ENCODERS]  pinpoint
    SQUARE up CELL: [CAMERA] audience  opposite   (the camera sees it)
 CHECK: robot on tile C1, front FLAT on the AUDIENCE wall, back to the RED HIVE
        launcher pointing at the CELL: the first shots go from exactly here, no aiming
-PLAN: shoot AUDIENCE > GARDEN > cross > shoot OPPOSITE > LEAVE (about 29.0 s)
+PLAN: shoot AUDIENCE > [GARDEN] > cross > shoot OPPOSITE > LEAVE (about 29.0 s)
 SHOOT: it sees 3 of the AUDIENCE CELL's 4 tags: it will shoot from here
 Camera : OK: RED AUDIENCE straight behind, 53 in.: matches RED, AUDIENCE WALL
 Limelight : connected, 46 pictures a second
@@ -191,9 +192,9 @@ Heading : -90.0 deg (start 270)   hub tilt +0 +0 (flat floor: 0 0)
 Check from top to bottom:
 
 1. **`>>` line**: alliance, start spot and tile, and the CELL it thinks is up. These must match the field.
-2. **Map**: the whole field as the audience sees it (audience at the bottom, red wall on the left). `v ^ < >` is the robot, `U` / `d` our CELL up / down, `h` their HIVE, `G` GARDEN, `L` the LOADING ZONE, `.` the route it will drive: down the middle of the lanes, away from the walls and the HIVE. Check it against the real field.
+2. **Map**: the whole field as the audience sees it (audience at the bottom, red wall on the left). `v ^ < >` is the robot, `U` / `d` our CELL up / down, `h` their HIVE, `G` GARDEN, `L` the LOADING ZONE, `.` the route it will drive: down the middle of the lanes, away from the walls and the HIVE. Check it against the real field. **`@` is a preview:** it drives the planned route on the map again and again, 3 times as fast as the real thing, and the line under the map says how far into the plan it is and which step that is. The robot itself does not move.
 3. **CHECK**: where the robot must stand and point. Compare with the robot: it shoots the first volley from exactly there.
-4. **PLAN**: the steps and the time they should take.
+4. **PLAN**: the steps and the time they should take. The step the `@` preview is in stands in `[brackets]`.
 5. **SHOOT**: `it sees N of the ... CELL's 4 tags: it will shoot from here`. `!! NO tag ... in view` means it will not shoot from this spot: normal when that CELL is down (it goes to the other one); if that CELL is up, turn the robot's back to it. `!! NO LIMELIGHT` / `no pictures` means it will not shoot at all.
 6. **Camera**: should start with **OK**. A **WARNING** means check the alliance and the spot (section 6).
 7. **Odometry**: **WHEEL ENCODERS + hub IMU** by default. After CROSS (X) it should say **PINPOINT READY**.
@@ -323,6 +324,8 @@ The `odometry` column says PINPOINT or WHEELS for each row. Look for `PINPOINT O
 | `FIX_PIPELINE` | true | false = never write to the Limelight, only report what is wrong |
 | `CAMERA_BACK`, `CAMERA_HEIGHT`, `CAMERA_PITCH` | 8 in., 8 in., 15 deg (guesses, not measured) | where the Limelight sits: behind the robot's middle, above the floor, tilted up |
 | `PINPOINT_DEFAULT` | false | what it starts with before CROSS is pressed: false = wheel encoders, true = Pinpoint |
+| `PREVIEW_ROUTE` | true | the `@` that drives the planned route on the INIT map. false = only the dotted route |
+| `PREVIEW_SPEED` | 3 | how many times faster than the plan the preview runs (29 s plan = about 10 s) |
 | `STRAFE_FACTOR` | 0.9 (guess) | wheel encoders only: how much of a sideways move the wheels really make. Strafe 48 in. by the screen, measure with a tape, set measured / 48 |
 | `X_POD_OFFSET_MM`, `Y_POD_OFFSET_MM`, `POD_KIND`, `X/Y_POD_DIRECTION` | see 1b | Pinpoint pods |
 | `PARK_SPOT` | (14, 114) | where it parks: in the far lane with its side 5.5 in. inside the LOADING ZONE (tile A5 red, F2 blue: against our alliance wall, 11 in. deep). Before 2026-12-08 it was guessed in the far corner, which is the wrong tile |

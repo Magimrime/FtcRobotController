@@ -559,6 +559,14 @@ public class Auto6 extends LinearOpMode {
     int initCellTags = -1;  // INIT: tags of the CELL straight behind in the last half second (-1: no camera answer yet)
     List<PlanStep> shownPlan;  // INIT: the plan drawn on the screen, planned once per pick
     int shownPlanKey = -1;
+
+    // INIT: a marker (@) drives the planned route on the map, again and again, so the drivers see the
+    // order of the moves and not only the lines (Jin, 2026-12-09). The step it is in stands in
+    // [brackets] on the PLAN line. PREVIEW_SPEED 3 = three times as fast as the plan's own times.
+    static final boolean PREVIEW_ROUTE = true;
+    static final double PREVIEW_SPEED = 3.0;
+    static final double PREVIEW_PAUSE = 1.5;  // seconds it waits at the end before it starts again
+    final ElapsedTime previewClock = new ElapsedTime();
     final double[][] spotTagUp = new double[3][16];  // per spot (NEAR, FAR, SIDE), how high each tag looked from there first
     {
         for (double[] a : spotTagUp) {
@@ -3121,11 +3129,27 @@ public class Auto6 extends LinearOpMode {
         if (shownPlan == null || shownPlanKey != startSpot * 10 + up) {  // planning the routes takes a moment: once per pick
             shownPlan = planFor(startSpot, up);
             shownPlanKey = startSpot * 10 + up;
+            previewClock.reset();  // a new plan: the preview starts again from the start spot
         }
         List<PlanStep> plan = shownPlan;
+        double total = 0;
+        for (PlanStep s : plan) {
+            total += s.seconds;
+        }
+        double[] preview = null;  // where the preview marker is: {x, y, step number}
+        double previewAt = 0;     // seconds into the plan
+        if (PREVIEW_ROUTE && !plan.isEmpty()) {
+            double loop = total / PREVIEW_SPEED + PREVIEW_PAUSE;
+            previewAt = Math.min(total, (previewClock.seconds() % loop) * PREVIEW_SPEED);
+            preview = planPose(plan, spotPose(startSpot)[0], spotPose(startSpot)[1], previewAt);
+        }
         telemetry.addLine("######## AUTO6 LIMELIGHT + PINPOINT ########");
         telemetry.addLine(String.format(">> %s  |  %s %s  |  %s <<", alliance, spotName(startSpot), tile(blue, startSpot), upName(up)));
-        showMap(plan, up);  // right under the picks: the first thing to check
+        showMap(plan, up, preview);  // right under the picks: the first thing to check
+        if (preview != null) {
+            telemetry.addLine(String.format(Locale.US, "@ preview of the plan: %4.1f s of %.1f   now: %s",
+                    previewAt, total, planWord(plan.get((int) preview[2]).word)));
+        }
         telemetry.addLine("   CIRCLE red / TRIANGLE blue");
         telemetry.addLine("   DPAD up or down start: " + (startAtAudience ? "[AUDIENCE WALL]  opposite wall" : " audience wall  [OPPOSITE WALL]"));
         telemetry.addLine("   CROSS (X) position by: " + (usePinpoint ? " wheel encoders  [PINPOINT]" : "[WHEEL ENCODERS]  pinpoint")
@@ -3138,10 +3162,9 @@ public class Auto6 extends LinearOpMode {
             telemetry.addLine("       launcher pointing at the CELL: the first shots go from exactly here, no aiming");
         }
         StringBuilder words = new StringBuilder();
-        double total = 0;
-        for (PlanStep s : plan) {
-            words.append(words.length() > 0 ? " > " : "").append(planWord(s.word));
-            total += s.seconds;
+        for (int i = 0; i < plan.size(); i++) {
+            String word = planWord(plan.get(i).word);
+            words.append(i > 0 ? " > " : "").append(preview != null && i == (int) preview[2] ? "[" + word + "]" : word);
         }
         telemetry.addLine(String.format("PLAN: %s (about %.1f s)", words, total));
         if (SHOOT_NEEDS_TAG && startSpot != SIDE) {
@@ -3176,7 +3199,7 @@ public class Auto6 extends LinearOpMode {
     void show(String now) {
         telemetry.addLine(String.format(">> %s  |  started %s %s  |  up pick %s  |  %.1f s left <<", blue ? "BLUE" : "RED",
                 spotName(startSpot), tile(blue, startSpot), pickName(), timeLeft()));
-        showMap(null, upBelief);
+        showMap(null, upBelief, null);
         telemetry.addData("Step", doing);
         telemetry.addData("Doing", now);
         telemetry.addData("Thinks", "%s (%s), holds %d, TIPS so far %d", upName(upBelief), upFrom, held, tips);
@@ -3239,10 +3262,53 @@ public class Auto6 extends LinearOpMode {
         map[cell[0]][cell[1]] = symbol;
     }
 
-    void showMap(List<PlanStep> plan, int up) {
-        for (String line : mapLines(blue, plan, plan == null ? been : null, up, posX, posY, heading)) {
+    void showMap(List<PlanStep> plan, int up, double[] preview) {
+        for (String line : mapLines(blue, plan, plan == null ? been : null, up, posX, posY, heading, preview)) {
             telemetry.addLine(line);
         }
+    }
+
+    /**
+     * Where the plan has the robot t seconds into AUTO: {x, y, step number}, in "our side" inches. A
+     * step with lines is driven at one speed over its T_ time; a step without any (a volley, LEAVE)
+     * stays where the step before it ended. Only for the preview on the INIT screen.
+     */
+    static double[] planPose(List<PlanStep> plan, double startX, double startY, double t) {
+        double x = startX, y = startY, from = 0;
+        for (int i = 0; i < plan.size(); i++) {
+            PlanStep s = plan.get(i);
+            boolean now = t < from + s.seconds || i == plan.size() - 1;
+            double length = 0;
+            for (double[][] path : s.paths) {
+                for (int k = 1; k < path.length; k++) {
+                    length += Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]);
+                }
+            }
+            if (now && length > 0) {
+                double left = Range.clip((t - from) / Math.max(0.1, s.seconds), 0, 1) * length;
+                for (double[][] path : s.paths) {
+                    for (int k = 1; k < path.length; k++) {
+                        double piece = Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]);
+                        if (left <= piece && piece > 0) {
+                            return new double[] {path[k - 1][0] + (path[k][0] - path[k - 1][0]) * left / piece,
+                                    path[k - 1][1] + (path[k][1] - path[k - 1][1]) * left / piece, i};
+                        }
+                        left -= piece;
+                    }
+                }
+            }
+            for (double[][] path : s.paths) {  // where this step ends
+                if (path.length > 0) {
+                    x = path[path.length - 1][0];
+                    y = path[path.length - 1][1];
+                }
+            }
+            if (now) {
+                return new double[] {x, y, i};
+            }
+            from += s.seconds;
+        }
+        return new double[] {x, y, Math.max(0, plan.size() - 1)};
     }
 
     /**
@@ -3250,6 +3316,12 @@ public class Auto6 extends LinearOpMode {
      * so far (during AUTO). up = which of our CELLs to show up. The robot is at x, y, facing h.
      */
     static List<String> mapLines(boolean blue, List<PlanStep> plan, boolean[][] been, int up, double x, double y, double h) {
+        return mapLines(blue, plan, been, up, x, y, h, null);
+    }
+
+    /** The same, with preview = {x, y} of the marker that drives the planned route in INIT (null: none). */
+    static List<String> mapLines(boolean blue, List<PlanStep> plan, boolean[][] been, int up, double x, double y, double h,
+                                 double[] preview) {
         char[][] map = new char[MAP_ROWS][MAP_COLS];
         for (char[] row : map) {
             java.util.Arrays.fill(row, ' ');
@@ -3284,6 +3356,9 @@ public class Auto6 extends LinearOpMode {
         mark(map, blue, 5, 108, 'L');                      // the LOADING ZONE (tile A5 / F2): it parks with its side in it
         mark(map, blue, NEAR_SPOT[0], NEAR_SPOT[1], blue ? 'O' : 'A');  // A = the spot on the Audience wall, O = on the Opposite wall
         mark(map, blue, FAR_SPOT[0], FAR_SPOT[1], blue ? 'A' : 'O');
+        if (preview != null) {
+            mark(map, blue, preview[0], Math.max(1, Math.min(143, preview[1])), '@');
+        }
         // The robot: an arrow pointing where its FRONT (intake) faces, as the audience sees it.
         double a = wrapDegrees(h + (blue ? 180 : 0));  // 90 = toward the top of the drawing
         mark(map, blue, x, y, Math.abs(a) <= 45 ? '>' : Math.abs(a) >= 135 ? '<' : a > 0 ? '^' : 'v');
@@ -3305,7 +3380,7 @@ public class Auto6 extends LinearOpMode {
         lines.add(bottom.append('+').toString());
         lines.add("R red wall  B blue wall  " + (blue ? "BLUE" : "RED") + " = us   A O start spots");
         lines.add("^ robot (points where the intake faces)  U/d our CELL up/down");
-        lines.add("h their HIVE  G GARDEN  L park  " + (plan != null ? ". route" : "o driven"));
+        lines.add("h their HIVE  G GARDEN  L park  " + (plan == null ? "o driven" : preview != null ? ". route  @ preview" : ". route"));
         return lines;
     }
 }

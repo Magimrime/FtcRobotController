@@ -183,8 +183,9 @@ public class Main {
             String[][] setups = {{"red", "near", "near"}, {"blue", "far", "far"}};
             for (String[] st : pin) {
                 for (String[] su : setups) {
+                    // "presses a": the driver picks the Pinpoint with CROSS in INIT (Auto6 starts on the wheel encoders)
                     Map<String, String> m = sc("opmode", op, "alliance", su[0], "start", su[1], "up", su[2], "noise", "typical", "seed", "1",
-                            "name", op + "-pin-" + st[0] + "-" + su[0] + "-" + su[1] + "-up" + su[2]);
+                            "presses", "a", "name", op + "-pin-" + st[0] + "-" + su[0] + "-" + su[1] + "-up" + su[2]);
                     for (int i = 1; i + 1 < st.length; i += 2) m.put(st[i], st[i + 1]);
                     out.add(m);
                 }
@@ -323,6 +324,7 @@ public class Main {
                     {"partner12", "partnerTip", "12"},
                     {"nocam", "camera", "false"},
                     {"nopin", "pinpoint", "false"},
+                    {"pinpick", "presses", "a"},  // the driver picks the Pinpoint with CROSS (the default is the wheel encoders)
             };
             for (String[] sit : sits) {
                 boolean normal = sit[0].equals("normal");
@@ -333,7 +335,7 @@ public class Main {
                                 if (!normal && !pick.equals("camera") && !pick.equals(up)) continue;  // problems: camera and the right pick only
                                 List<String[]> noises = new ArrayList<>();
                                 noises.add(new String[] {"none", "1"});
-                                if (normal) {
+                                if (normal || sit[0].equals("pinpick")) {
                                     for (String nz : new String[] {"typical", "harsh"}) {
                                         for (int seed = 1; seed <= 3; seed++) noises.add(new String[] {nz, String.valueOf(seed)});
                                     }

@@ -13,12 +13,13 @@ For a driver who has never run it. The same steps are on the one-page card below
    * **CIRCLE** = RED, **TRIANGLE** = BLUE
    * **dpad down** = NEAR-WALL spot (red C1, blue D6), **dpad up** = FAR-WALL spot (red C6, blue D1)
    * **SQUARE** = which CELL is up: CAMERA (the camera decides) → NEAR → FAR
+   * **CROSS (X)** = what says where the robot is: **WHEEL ENCODERS** (default) ↔ PINPOINT
 4. **Check** the Driver Hub screen:
    * The top line, e.g. `>> RED | NEAR-WALL SPOT C1 | NEAR CELL UP <<`, and the map under it match the field.
    * **Camera** starts with **OK**. A WARNING: check the alliance and the tile.
    * The **SHOOT** line says `it will shoot from here`. `!! NO tag ...`: the camera does not see the CELL behind the robot, and **it will not shoot at a CELL it cannot see**.
    * **Up** says **CAN'T TELL** or the wrong CELL: press **SQUARE** until it shows the CELL that is really up.
-   * **Odometry** says **PINPOINT READY** (WHEELS also works, just less exact).
+   * **Odometry** says **WHEEL ENCODERS** (the default), or **PINPOINT READY** if you picked the Pinpoint with CROSS (X).
 5. **START**, hands off. **STOP** stops it at any time. TeleOp is selected for you afterwards.
 
 Everything below is detail: setup, what the robot does, and what each message means.
@@ -33,7 +34,7 @@ Auto6 is Auto5 (the run-tested camera auto) with six changes:
 
 1. It uses the **Limelight 3A** to see the HIVE, instead of the webcam.
 2. The **turret does not move**. `turretspinner` is held still with the brake on. If the robot has to aim, it turns its whole body.
-3. The **goBILDA Pinpoint** tracks where the robot is. If the Pinpoint is missing or acts up, the drive-wheel encoders and the Control Hub IMU take over, as in Auto5.
+3. The **goBILDA Pinpoint** can track where the robot is. Since 2026-12-09 this is a pick in INIT, the **CROSS (X)** button: **WHEEL ENCODERS** (the four drive-wheel encoders + the Control Hub IMU, as in Auto5) or **PINPOINT**. It starts on the wheel encoders. With the Pinpoint picked, the wheel encoders still take over if the Pinpoint is missing or acts up.
 4. **It lines up by the IMU, not by the camera** (changed 2026-12-08, after it kept realigning a robot that was already lined up). The camera only says **which CELL is up** and whether the HIVE tipped. It never turns, slides or moves the robot.
    * The **first volley** is shot from exactly where the drive team put the robot: no push into the wall, no turn, no slide, no looking around.
    * **Every later volley** is shot pressed flat on a wall, straight behind the CELL. The robot turns only if the IMU heading says the launcher points more than 5 degrees off the CELL.
@@ -62,7 +63,7 @@ Auto6 looks up these names. They must match exactly, in lowercase.
 | `flywheel` (or the older name `turret`) | flywheel motor | yes |
 | `imu` | Control Hub IMU | recommended (backup heading) |
 | `limelight` | Limelight 3A (Scan finds it as an Ethernet Device) | **needed to shoot**: without it the robot shoots nothing and only parks |
-| `pinpoint` | I2C device, type **goBILDA Pinpoint Odometry Computer**, on the I2C port its cable plugs into | recommended (without it the robot uses the wheels, as Auto5) |
+| `pinpoint` | I2C device, type **goBILDA Pinpoint Odometry Computer**, on the I2C port its cable plugs into | only needed for the PINPOINT pick (CROSS). Without it the robot uses the wheel encoders, as Auto5 |
 | `turretspinner` | turret motor | optional (if it is there, Auto6 brakes it and keeps it still) |
 
 Ports are listed in `TeamCode/HARDWARE_CONFIG.md`. The `biobuzz` config in the repo does **not** have `pinpoint` yet, so add it on the Driver Hub.
@@ -125,14 +126,22 @@ Select **Auto6 Limelight** and press **INIT**. **Don't touch the robot for about
 | **dpad down** | NEAR-WALL start spot |
 | **dpad up** | FAR-WALL start spot |
 | **SQUARE** | which CELL is up: CAMERA → NEAR → FAR → CAMERA ... |
+| **CROSS (X)** | what says where the robot is: WHEEL ENCODERS ↔ PINPOINT |
 
-If nothing is pressed, Auto6 uses RED, NEAR-WALL, CAMERA. (On an Xbox-style gamepad the same buttons are B, Y and X.)
+If nothing is pressed, Auto6 uses RED, NEAR-WALL, CAMERA, WHEEL ENCODERS. (On an Xbox-style gamepad the same buttons are B, Y, X and A.)
+
+### Wheel encoders or Pinpoint (CROSS)
+
+* **WHEEL ENCODERS** (default): the position comes from the four drive-wheel encoders, the heading from the Control Hub IMU. This is Auto5's odometry. Mecanum wheels slip, most of all sideways, so the position drifts more: in the simulator about 3 in. over a match with normal noise.
+* **PINPOINT**: the position comes from the Pinpoint's two pods, the heading from its own IMU. More exact (about 1 in. in the simulator), but only if the pods are set up right (1b).
+* Each press of CROSS flips it. The `CROSS (X) position by:` line and the **Odometry** line show the pick.
+* Whichever is picked, the other one is still read: the **Pinpoint** line during AUTO shows `pods / wheels`, and the run log has both, so one run tells you whether they agree.
 
 ### Which CELL is up (SQUARE)
 
 * **CAMERA** (default): the Limelight decides from what it sees in INIT.
 * If the **Up** line says **CAN'T TELL**, or you can see the HIVE and the camera's answer is wrong: press **SQUARE** until it shows the CELL that is really up.
-* This matters most on the **near-wall spot with the FAR CELL up**. From there the camera often sees no tags, and without your pick it shoots the near CELL, which is down. In the simulator that scores 8 points; picking FAR scores 28.
+* This matters most on the **near-wall spot with the FAR CELL up**. From there the camera often sees no tags of the near CELL. Without your pick it looks, does not shoot (no tag, no shot), and then crosses; with FAR picked it crosses at once, about a second sooner.
 
 ### The INIT screen
 
@@ -159,6 +168,7 @@ R red wall  B blue wall  RED = us   N F start spots
 ^ robot (points where the intake faces)  U/d our CELL up/down
 h their HIVE  G GARDEN  L park  . route
    CIRCLE red / TRIANGLE blue    dpad: down NEAR spot, up FAR spot
+   CROSS (X) position by: [WHEEL ENCODERS]  pinpoint
    SQUARE up CELL: [CAMERA] near  far   (the camera sees it)
 CHECK: robot on tile C1, front FLAT on the AUDIENCE wall, back to the RED HIVE
        launcher pointing at the CELL: the first shots go from exactly here, no aiming
@@ -168,7 +178,7 @@ Camera : OK: RED AUDIENCE straight behind, 53 in.: matches RED, NEAR-WALL SPOT
 Limelight : connected, 46 pictures a second
 Camera setup : slot 1 is AprilTags, tag size 82.55 mm: OK (nothing written)
 Up : near 3 tags 30.6 in. up | far 4 tags 9.8 in. up -> NEAR CELL UP
-Odometry : PINPOINT READY, 1491 readings a second
+Odometry : WHEEL ENCODERS + hub IMU (the CROSS pick). Pinpoint READY, not used
 Pods : X 0  Y 0 (push it forward: X goes up; to its left: Y goes up)
 Turret : OFF: held still (brake). Point the launcher straight back.
 Heading : -90.0 deg (start 270)   hub tilt +0 +0 (flat floor: 0 0)
@@ -182,7 +192,7 @@ Check from top to bottom:
 4. **PLAN**: the steps and the time they should take.
 5. **SHOOT**: `it sees N of the ... CELL's 4 tags: it will shoot from here`. `!! NO tag ... in view` means it will not shoot from this spot: normal when that CELL is down (it goes to the other one); if that CELL is up, turn the robot's back to it. `!! NO LIMELIGHT` / `no pictures` means it will not shoot at all.
 6. **Camera**: should start with **OK**. A **WARNING** means check the alliance and the spot (section 6).
-7. **Odometry**: should say **PINPOINT READY**.
+7. **Odometry**: **WHEEL ENCODERS + hub IMU** by default. After CROSS (X) it should say **PINPOINT READY**.
 8. **Turret**: should say **OFF: held still**.
 9. **Heading** and **hub tilt**: on a flat floor the tilt is `+0 +0`.
 
@@ -256,7 +266,8 @@ Top to bottom:
 | Camera setup | `did NOT stick` | Fix slot 1 on the Limelight's page (AprilTags, tag size 82.55 mm). |
 | Limelight | `tags WITHOUT 3D: turn 3D on in its pipeline` | It can still tell which CELL is up, less exactly. Turn 3D on in the pipeline. |
 | Up | `CAN'T TELL` | Press SQUARE to pick the CELL that is up. |
-| Odometry | `WHEELS + IMU (no "pinpoint" in the configuration...)` | Add `pinpoint` to the Robot Configuration (1a). |
+| Odometry | `WHEEL ENCODERS + hub IMU (the CROSS pick)` | Normal: the default. Press CROSS (X) for the Pinpoint. |
+| Odometry | `WHEELS + IMU (no "pinpoint" in the configuration...)` | Only matters if you want the Pinpoint: add `pinpoint` to the Robot Configuration (1a). |
 | Odometry | `PINPOINT CALIBRATING` / `NOT_READY` | Wait a second without touching the robot. |
 | Odometry | `PINPOINT FAULT_..._POD_NOT_DETECTED` | Check the pod cable to the Pinpoint. |
 | Pods | X or Y going the wrong way when pushed | Flip that pod's direction (1b). |
@@ -305,6 +316,8 @@ The `odometry` column says PINPOINT or WHEELS for each row. Look for `PINPOINT O
 | `PIPE_TAGS` | 1 | Limelight slot with the AprilTag pipeline |
 | `FIX_PIPELINE` | true | false = never write to the Limelight, only report what is wrong |
 | `CAMERA_BACK`, `CAMERA_HEIGHT`, `CAMERA_PITCH` | 8 in., 8 in., 15 deg (guesses, not measured) | where the Limelight sits: behind the robot's middle, above the floor, tilted up |
+| `PINPOINT_DEFAULT` | false | what it starts with before CROSS is pressed: false = wheel encoders, true = Pinpoint |
+| `STRAFE_FACTOR` | 0.9 (guess) | wheel encoders only: how much of a sideways move the wheels really make. Strafe 48 in. by the screen, measure with a tape, set measured / 48 |
 | `X_POD_OFFSET_MM`, `Y_POD_OFFSET_MM`, `POD_KIND`, `X/Y_POD_DIRECTION` | see 1b | Pinpoint pods |
 | `PARK_SPOT` | (14, 114) | where it parks: in the far lane with its side 5.5 in. inside the LOADING ZONE (tile A5 red, F2 blue: against our alliance wall, 11 in. deep). Before 2026-12-08 it was guessed in the far corner, which is the wrong tile |
 | `HUB_LOGO`, `HUB_USB` | UP, FORWARD | how the Control Hub is mounted |
@@ -320,5 +333,6 @@ After changing any of these, build and install the app again.
 * Also fixed 2026-12-08: the feeders ran the opposite way to TeleOp (now the same, `LEFT_FEEDER` / `RIGHT_FEEDER`); a robot with no Limelight never aimed; more room to the midline when it turns around or goes into a wall (`TURN_X` 54, `SHOT_X` 57); the time allowed for "cross + GARDEN" (10 s, really about 15 s).
 * 2026-12-08, later: routes changed to the middle of the lanes, away from the FLOWERS (one on every wall) and the HIVE frame; no shot without a tag of the CELL; LOADING ZONE moved to tile A5 / F2; the heading is corrected on every wall. **Simulator only** (296 matches against the build before, FLOWERS added to the field): average 19.9 > 25.0 points, matches that touched a FLOWER 292 > 22 (all 22 with harsh noise), volleys into a CELL that was down 106 > 0, no midline crossing with normal noise and the right pick.
 * **Not measured, and the routes depend on them:** where the FLOWERS really are and how far they reach (`WALL_KEEP`, `FLOWERS`, `FAR_SHOT_X`), the HIVE frame (`HIVE_BOX`), the robot's size (`ROBOT_HALF`, `ROBOT_SIDE`, 8.5 in. each = a 17 in. robot), the Pinpoint pods (1b). A robot that drifts to one side while driving: check the pods first with **Pinpoint Test** (push it 48 in. forward and 48 in. to its left by hand: X and Y must each go up by 48).
+* 2026-12-09: positioning is a pick in INIT, CROSS (X): wheel encoders (the default now) or Pinpoint. **Simulator only**, 48 matches each with normal noise: wheel encoders 28.8 points on average and about 3 in. of position error, Pinpoint 34.9 points and 1 in. With the wheel encoders 6 of 72 normal-noise matches touched the midline by up to 1 in. at the far wall (the gap there is tight, see `FAR_SHOT_X`); `STRAFE_FACTOR` is a guess until measured.
 * The camera's `CAMERA_HEIGHT` / `CAMERA_PITCH` are still guesses. If the Limelight's mount or tilt changed, the heights on the **Up** line change too: check that line in INIT against the real HIVE, and use SQUARE if it is wrong.
 * Pinpoint pod offsets are not measured yet (1b).

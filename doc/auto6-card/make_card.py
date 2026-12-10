@@ -100,7 +100,7 @@ def gamepad_svg():
         p.append(f'<circle cx="{x}" cy="{y}" r="19" fill="#111827"/>')
     x, y = pos["tri"]; p.append(tri(x, y+1, 10, stroke="white", sw=2.5))
     x, y = pos["cir"]; p.append(f'<circle cx="{x}" cy="{y}" r="9" fill="none" stroke="white" stroke-width="2.5"/>')
-    x, y = pos["crs"]; p.append(f'<path d="M{x-8} {y-8} L{x+8} {y+8} M{x+8} {y-8} L{x-8} {y+8}" stroke="#9ca3af" stroke-width="2.5"/>')
+    x, y = pos["crs"]; p.append(f'<path d="M{x-8} {y-8} L{x+8} {y+8} M{x+8} {y-8} L{x-8} {y+8}" stroke="white" stroke-width="2.5"/>')
     x, y = pos["sq"]; p.append(f'<rect x="{x-8}" y="{y-8}" width="16" height="16" fill="none" stroke="white" stroke-width="2.5"/>')
     p.append('</g>')
 
@@ -117,6 +117,7 @@ def gamepad_svg():
     p.append(callout(dx, dy+40, 236, 250, "end", "▼ NEAR-WALL spot", INK, "dpad down · red C1 / blue D6"))
     p.append(callout(pos["tri"][0], pos["tri"][1]-19, 745, 40, "start", "TRIANGLE = BLUE", BLUE, "alliance"))
     p.append(callout(pos["cir"][0]+19, pos["cir"][1], 760, 140, "start", "CIRCLE = RED", RED, "alliance"))
+    p.append(callout(pos["crs"][0]+14, pos["crs"][1]+13, 722, 216, "start", "CROSS (X) = position", "#0f766e", "by WHEELS ↔ PINPOINT"))
     sx, sy = T(pos["sq"][0], pos["sq"][1] + 19)
     p.append(f'<polyline points="{sx:.1f},{sy:.1f} {sx:.1f},292 745,292" fill="none" stroke="#6b7280" stroke-width="1.5"/>')
     p.append(f'<circle cx="{sx:.1f}" cy="{sy:.1f}" r="3" fill="#6b7280"/>')
@@ -186,7 +187,7 @@ HTML = f"""<!DOCTYPE html>
       </div></div>
       <div class="step"><div class="num">3</div><div>
         <h2>Pick on the gamepad</h2>
-        <p>Alliance, start spot, and which CELL is up (below). Default: <span class="red">RED</span>, NEAR-WALL, CAMERA.</p>
+        <p>Alliance, start spot, which CELL is up, and wheel encoders or Pinpoint (below). Default: <span class="red">RED</span>, NEAR-WALL, CAMERA, WHEELS.</p>
       </div></div>
     </div>
   </div>
@@ -204,12 +205,12 @@ HTML = f"""<!DOCTYPE html>
 SHOOT: it sees 3 of the near CELL's 4 tags: <span class="hl">it will shoot</span>    <span class="dim">&lt;- C</span>
 Camera : <span class="hl">OK</span>: RED AUDIENCE straight behind ...         <span class="dim">&lt;- C</span>
 Up : near 3 tags 30.6 in. up | ... -&gt; <span class="hl">NEAR CELL UP</span>    <span class="dim">&lt;- D</span>
-Odometry : <span class="hl">PINPOINT READY</span>, 1491 readings a second       <span class="dim">&lt;- E</span></div>
+Odometry : <span class="hl">WHEEL ENCODERS</span> + hub IMU (the CROSS pick) ...  <span class="dim">&lt;- E</span></div>
     <div class="checks">
       <b>A, B</b><span>Alliance, tile and robot on the map match the field. If not: fix with CIRCLE / TRIANGLE / dpad.</span>
       <b>C</b><span>SHOOT says <b>it will shoot</b>, Camera starts with <b>OK</b>. <b>!! NO tag</b>: it will NOT shoot a CELL it can't see: turn the robot's back to the CELL that is up. A <b>WARNING</b>: check the alliance and the tile.</span>
       <b>D</b><span>Says <b>CAN'T TELL</b> or the wrong CELL: press <b>SQUARE</b> until it shows the CELL that is really up.</span>
-      <b>E</b><span>Should say <b>PINPOINT READY</b>. (WHEELS also works, just less exact.)</span>
+      <b>E</b><span><b>WHEEL ENCODERS</b> unless you pressed CROSS (X) for the Pinpoint: then it should say <b>PINPOINT READY</b>.</span>
     </div>
   </div></div>
 

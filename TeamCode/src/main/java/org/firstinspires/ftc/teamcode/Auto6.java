@@ -49,6 +49,8 @@ import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
  *      still correct it, as they corrected the wheels in Auto5.
  *      No "pinpoint" in the Robot Configuration, or it stops answering: the wheels + Control Hub IMU
  *      take over (Auto5's odometry), and the screen says so.
+ *      Since 2026-12-09 (Jin) it is a pick in INIT, the CROSS (X) button, and the WHEEL ENCODERS are
+ *      what it starts with (PINPOINT_DEFAULT): the Pinpoint only positions the robot when picked.
  *   4. ALIGNMENT IS BY THE IMU, NOT THE CAMERA (Jin, 2026-12-08: it kept realigning a robot that was
  *      already lined up, at START and before the 2nd shot). The camera now only says WHICH CELL IS UP
  *      and whether the HIVE tipped. It never turns, slides or moves the robot, and never changes where
@@ -96,9 +98,10 @@ import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
  *   dpad down          start on the NEAR-WALL spot (red C1, blue D6): Auto3's start
  *   dpad up            start on the FAR-WALL spot  (red C6, blue D1)
  *   SQUARE             which CELL is up: CAMERA (the camera decides) -> NEAR -> FAR -> CAMERA ...
+ *   CROSS (X)          what says where the robot is: WHEEL ENCODERS (+ the Control Hub IMU) <-> PINPOINT
  * The screen shows the picks in big letters and draws the field the way the audience sees it,
  * with the robot, both HIVEs and the route it will drive. Check it against the real field.
- * Nothing pressed: RED, NEAR WALL, CAMERA.
+ * Nothing pressed: RED, NEAR WALL, CAMERA, WHEEL ENCODERS.
  *
  * THE ROBOT ALWAYS STARTS with its front (intake) pressed on the wall and its back (camera and
  * launcher) facing our HIVE.
@@ -449,6 +452,12 @@ public class Auto6 extends LinearOpMode {
     // ================================================================ THE PINPOINT (goBILDA odometry computer)
     // Keep these five EQUAL to the same names in PinpointTest.java: measure and check them there first.
     static final String PINPOINT_NAME = "pinpoint";  // its name in the Robot Configuration
+    // WHAT SAYS WHERE THE ROBOT IS (Jin, 2026-12-09): a pick in INIT, the CROSS (X) button, switches between
+    //   WHEEL ENCODERS  the four drive-wheel encoders for the position + the Control Hub IMU for the heading
+    //                   (Auto5's odometry). The Pinpoint is still read and logged, but moves nothing.
+    //   PINPOINT        the Pinpoint's two pods and its own IMU; the wheels take over only if it fails.
+    // This is what Auto6 starts with when CROSS is not pressed: false = the wheel encoders.
+    static final boolean PINPOINT_DEFAULT = false;
     // Where the pods sit, measured from the middle of the robot, in mm (see PinpointTest).
     //   X_POD_OFFSET_MM: how far the FORWARD pod is to the side of the middle: to the robot's left +, right -.
     //   Y_POD_OFFSET_MM: how far the SIDEWAYS pod is in front of the middle: toward the intake +, the launcher -.
@@ -579,6 +588,7 @@ public class Auto6 extends LinearOpMode {
     // our heading and its heading). So a wall press or a camera fix only changes posX / posY / heading
     // here, and nothing is ever written to the Pinpoint while the robot drives.
     GoBildaPinpointDriver pinpoint;  // null: no "pinpoint" in the configuration: wheels + IMU, as Auto5
+    boolean usePinpoint = PINPOINT_DEFAULT;  // the CROSS pick: true = the Pinpoint says where the robot is, false = the wheel encoders
     boolean pinpointOff;     // given up on for the rest of the run (a pod counts the wrong way or not at all)
     boolean usingPinpoint;   // this loop's move came from the Pinpoint (false: from the wheels)
     boolean pinSynced;       // pinX / pinY / pinH hold a good reading to measure the next move from
@@ -2692,7 +2702,7 @@ public class Auto6 extends LinearOpMode {
         if (pinMoved != null) {
             checkPods(pinMoved, forward, sideways);
         }
-        boolean pin = pinMoved != null && !pinpointOff;
+        boolean pin = usePinpoint && pinMoved != null && !pinpointOff;  // not picked (CROSS): read and logged, moves nothing
 
         // THE CONTROL HUB IMU: the heading when the Pinpoint can't; a spare, read now and then, when it can.
         if (imu != null && (!pin || imuTimer.seconds() >= HUB_IMU_EVERY)) {
@@ -2785,8 +2795,8 @@ public class Auto6 extends LinearOpMode {
         wheelLeft += Math.abs(left);
         if (Math.abs(forward) > 0.02) podFwdAgree += podF * Math.signum(forward);
         if (Math.abs(left) > 0.02) podLeftAgree += podL * Math.signum(left);
-        if (pinpointOff || !opModeIsActive()) {
-            return;
+        if (pinpointOff || !usePinpoint || !opModeIsActive()) {
+            return;  // (not picked: the pods / wheels numbers are still kept for the screen, nothing is switched)
         }
         String why = "";
         if (wheelFwd > POD_CHECK && podFwdAgree < -0.5 * podFwd) {
@@ -2825,6 +2835,9 @@ public class Auto6 extends LinearOpMode {
     String odometryLine() {
         if (pinpoint == null) {
             return "WHEELS + IMU (" + pinNote + ")";
+        }
+        if (!usePinpoint) {
+            return String.format(Locale.US, "WHEEL ENCODERS + hub IMU (the CROSS pick). Pinpoint %s, not used", pinStatus);
         }
         if (pinpointOff) {
             return "WHEELS + IMU: " + pinNote;
@@ -3028,7 +3041,10 @@ public class Auto6 extends LinearOpMode {
 
     // ================================================================ THE PICKS
 
-    /** INIT: CIRCLE (b) / TRIANGLE (y) alliance, dpad down / up start spot, SQUARE (x) which CELL is up. Either gamepad. */
+    /**
+     * INIT: CIRCLE (b) / TRIANGLE (y) alliance, dpad down / up start spot, SQUARE (x) which CELL is up,
+     * CROSS (a, the X button of a PlayStation-style pad) wheel encoders / Pinpoint. Either gamepad.
+     */
     void readPicks() {
         boolean moved = false;
         if (gamepad1.bWasPressed() | gamepad2.bWasPressed()) { blue = false; moved = true; }  // b = CIRCLE. Single | so both are read
@@ -3036,6 +3052,7 @@ public class Auto6 extends LinearOpMode {
         if (gamepad1.dpadDownWasPressed() | gamepad2.dpadDownWasPressed()) { startSpot = NEAR; moved = true; }
         if (gamepad1.dpadUpWasPressed() | gamepad2.dpadUpWasPressed()) { startSpot = FAR; moved = true; }
         if (gamepad1.xWasPressed() | gamepad2.xWasPressed()) { upPick = (upPick + 1) % 3; }  // x = SQUARE
+        if (gamepad1.aWasPressed() | gamepad2.aWasPressed()) { usePinpoint = !usePinpoint; moved = true; }  // a = CROSS
         if (moved) {
             startOdometry(spotPose(startSpot));  // the robot is on the new spot now
         }
@@ -3068,6 +3085,8 @@ public class Auto6 extends LinearOpMode {
         telemetry.addLine(String.format(">> %s  |  %s %s  |  %s <<", alliance, SPOT_NAMES[startSpot], tile(blue, startSpot), UP_NAMES[up]));
         showMap(plan, up);  // right under the picks: the first thing to check
         telemetry.addLine("   CIRCLE red / TRIANGLE blue    dpad: down NEAR spot, up FAR spot");
+        telemetry.addLine("   CROSS (X) position by: " + (usePinpoint ? " wheel encoders  [PINPOINT]" : "[WHEEL ENCODERS]  pinpoint")
+                + (usePinpoint && pinpoint == null ? "   (NO pinpoint in the configuration: wheel encoders)" : ""));
         telemetry.addLine("   SQUARE up CELL: " + (upPick == PICK_CAMERA ? "[CAMERA] near  far" : upPick == PICK_NEAR ? " camera [NEAR] far" : " camera  near [FAR]")
                 + "   (" + upWhy + ")");
         telemetry.addLine("CHECK: robot on tile " + tile(blue, startSpot) + ", front FLAT on " + wallName(blue, startSpot)

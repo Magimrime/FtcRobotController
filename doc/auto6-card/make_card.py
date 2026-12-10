@@ -58,8 +58,8 @@ def field_svg():
     p.append(f'<rect x="{M+F}" y="{M}" width="9" height="{F}" fill="{BLUE}"/>')
     p.append(f'<text x="{M-14}" y="{M+F/2}" transform="rotate(-90 {M-14} {M+F/2})" text-anchor="middle" font-size="13" font-weight="700" fill="{RED}">RED WALL</text>')
     p.append(f'<text x="{M+F+21}" y="{M+F/2}" transform="rotate(90 {M+F+21} {M+F/2})" text-anchor="middle" font-size="13" font-weight="700" fill="{BLUE}">BLUE WALL</text>')
-    p.append(f'<text x="{M+F/2}" y="{M+F+20}" text-anchor="middle" font-size="13" font-weight="700" fill="{INK}">AUDIENCE (drivers look from here)</text>')
-    p.append(f'<text x="{M+F/2}" y="{M-9}" text-anchor="middle" font-size="12" fill="#6b7280">wall opposite the audience</text>')
+    p.append(f'<text x="{M+F/2}" y="{M+F+20}" text-anchor="middle" font-size="13" font-weight="700" fill="{INK}">AUDIENCE WALL (drivers look from here)</text>')
+    p.append(f'<text x="{M+F/2}" y="{M-9}" text-anchor="middle" font-size="13" font-weight="700" fill="{INK}">OPPOSITE WALL (opposite the audience)</text>')
     # tile names
     for i, c in enumerate("ABCDEF"):
         p.append(f'<text x="{fx(24*i+12):.1f}" y="{M+F-5}" text-anchor="middle" font-size="10" fill="#94a3b8">{c}</text>')
@@ -68,15 +68,15 @@ def field_svg():
     # HIVE frame and CELLs
     p.append(f'<rect x="{fx(47.27):.1f}" y="{fy(91.47):.1f}" width="{(96.73-47.27)*S:.1f}" height="{(91.47-52.53)*S:.1f}" rx="5" fill="none" stroke="#6b7280" stroke-width="2" stroke-dasharray="6 4"/>')
     p.append(f'<text x="{fx(72):.1f}" y="{fy(72)+4:.1f}" text-anchor="middle" font-size="13" font-weight="800" fill="#6b7280">HIVE</text>')
-    p.append(cell(59, 62, RED, "near"))
-    p.append(cell(59, 82, RED, "far"))
-    p.append(cell(85, 82, BLUE, "near"))
-    p.append(cell(85, 62, BLUE, "far"))
+    p.append(cell(59, 62, RED, "aud."))
+    p.append(cell(59, 82, RED, "opp."))
+    p.append(cell(85, 82, BLUE, "opp."))
+    p.append(cell(85, 62, BLUE, "aud."))
     # start spots
-    p.append(robot(60, 8.5, "down", RED, "RED NEAR", "C1 · default"))
-    p.append(robot(62, 135.5, "up", RED, "RED FAR", "C6 · dpad"))
-    p.append(robot(84, 135.5, "up", BLUE, "BLUE NEAR", "D6 · default"))
-    p.append(robot(82, 8.5, "down", BLUE, "BLUE FAR", "D1 · dpad"))
+    p.append(robot(60, 8.5, "down", RED, "RED C1", ""))
+    p.append(robot(62, 135.5, "up", RED, "RED C6", ""))
+    p.append(robot(84, 135.5, "up", BLUE, "BLUE D6", ""))
+    p.append(robot(82, 8.5, "down", BLUE, "BLUE D1", ""))
     p.append('</svg>')
     return "\n".join(p)
 
@@ -113,8 +113,8 @@ def gamepad_svg():
         out.append(f'<text x="{tx2}" y="{y2+24}" text-anchor="{anchor}" font-size="16" fill="{INK}">{sub}</text>')
         return "\n".join(out)
 
-    p.append(callout(dx, dy-40, 236, 48, "end", "▲ start spot", INK, "flips NEAR ↔ FAR wall"))
-    p.append(callout(dx, dy+40, 236, 250, "end", "▼ start spot", INK, "same: NEAR ↔ FAR wall"))
+    p.append(callout(dx, dy-40, 236, 48, "end", "▲ start wall", INK, "AUDIENCE ↔ OPPOSITE"))
+    p.append(callout(dx, dy+40, 236, 250, "end", "▼ start wall", INK, "same: flips it"))
     p.append(callout(pos["tri"][0], pos["tri"][1]-19, 745, 40, "start", "TRIANGLE = BLUE", BLUE, "alliance"))
     p.append(callout(pos["cir"][0]+19, pos["cir"][1], 760, 140, "start", "CIRCLE = RED", RED, "alliance"))
     p.append(callout(pos["crs"][0]+14, pos["crs"][1]+13, 722, 216, "start", "CROSS (X) = position", "#0f766e", "by WHEELS ↔ PINPOINT"))
@@ -122,7 +122,7 @@ def gamepad_svg():
     p.append(f'<polyline points="{sx:.1f},{sy:.1f} {sx:.1f},292 745,292" fill="none" stroke="#6b7280" stroke-width="1.5"/>')
     p.append(f'<circle cx="{sx:.1f}" cy="{sy:.1f}" r="3" fill="#6b7280"/>')
     p.append('<text x="753" y="290" font-size="22" font-weight="800" fill="#7c3aed">SQUARE = CELL up</text>')
-    p.append(f'<text x="753" y="312" font-size="16" fill="{INK}">CAMERA → NEAR → FAR</text>')
+    p.append(f'<text x="753" y="312" font-size="16" fill="{INK}">CAMERA → AUD. → OPP.</text>')
     p.append('</svg>')
     return "\n".join(p)
 
@@ -166,7 +166,7 @@ HTML = f"""<!DOCTYPE html>
   <div class="top">
     <div class="left">{field_svg()}
       <div class="key">▬ intake (front) touches the wall · ● camera + launcher face the HIVE<br>
-      <b>near / far</b> on the HIVE = our CELLs (pick with SQUARE)</div>
+      <b>aud. / opp.</b> = CELL on the audience / opposite side (SQUARE)</div>
     </div>
     <div class="right">
       <div class="step"><div class="num">1</div><div>
@@ -187,7 +187,7 @@ HTML = f"""<!DOCTYPE html>
       </div></div>
       <div class="step"><div class="num">3</div><div>
         <h2>Pick on the gamepad</h2>
-        <p>Alliance, start spot, which CELL is up, and wheel encoders or Pinpoint (below). Default: <span class="red">RED</span>, NEAR-WALL, CAMERA, WHEELS.</p>
+        <p>Alliance, start wall, CELL up, wheels or Pinpoint (below). Default: <span class="red">RED</span>, AUDIENCE WALL, CAMERA, WHEELS.</p>
       </div></div>
     </div>
   </div>
@@ -196,15 +196,15 @@ HTML = f"""<!DOCTYPE html>
 
   <div class="step" style="margin-top:12px"><div class="num">4</div><div style="flex:1">
     <h2>Check the Driver Hub screen</h2>
-    <div class="screen"><span class="hl">&gt;&gt; RED  |  NEAR-WALL SPOT C1  |  NEAR CELL UP &lt;&lt;</span>   <span class="dim">&lt;- A: matches the field?</span>
+    <div class="screen"><span class="hl">&gt;&gt; RED  |  AUDIENCE WALL C1  |  AUDIENCE CELL UP &lt;&lt;</span>   <span class="dim">&lt;- A: matches the field?</span>
 <span class="dim"> +WALL OPPOSITE AUDIENCE--+</span>
 <span class="dim">R|        ddddhhhh        |B</span>
 <span class="dim">R|        UUUUhhhh        |B</span>   <span class="dim">&lt;- B: map: robot where it really is?</span>
 <span class="dim">R| G       .v             |B</span>
 <span class="dim"> +--------AUDIENCE--------+</span>
-SHOOT: it sees 3 of the near CELL's 4 tags: <span class="hl">it will shoot</span>    <span class="dim">&lt;- C</span>
+SHOOT: it sees 3 of the AUDIENCE CELL's 4 tags: <span class="hl">it will shoot</span>    <span class="dim">&lt;- C</span>
 Camera : <span class="hl">OK</span>: RED AUDIENCE straight behind ...         <span class="dim">&lt;- C</span>
-Up : near 3 tags 30.6 in. up | ... -&gt; <span class="hl">NEAR CELL UP</span>    <span class="dim">&lt;- D</span>
+Up : AUDIENCE 3 tags 30.6 in. up | ... -&gt; <span class="hl">AUDIENCE CELL UP</span>    <span class="dim">&lt;- D</span>
 Odometry : <span class="hl">WHEEL ENCODERS</span> + hub IMU (the CROSS pick) ...  <span class="dim">&lt;- E</span></div>
     <div class="checks">
       <b>A, B</b><span>Alliance, tile and robot on the map match the field. If not: fix with CIRCLE / TRIANGLE / dpad.</span>

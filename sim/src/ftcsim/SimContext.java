@@ -205,7 +205,22 @@ public class SimContext {
     private void planPresses() {
         List<String> list = new ArrayList<>();
         String op = scenario.opmode;
-        if (op.equals("Auto4") || op.equals("Auto5") || op.equals("Auto6")) {
+        if (op.equals("Auto6")) {
+            // Auto6's picks go by WALL, the same for red and blue: the dpad flips AUDIENCE wall (the default) /
+            // OPPOSITE wall, SQUARE goes CAMERA -> AUDIENCE-wall CELL -> OPPOSITE-wall CELL. Our "near" wall
+            // (the GARDEN's) is red's audience wall and blue's opposite wall.
+            if (scenario.blue()) list.add("y");
+            boolean startAtAudience = scenario.start.equals("near") != scenario.blue();
+            if (!startAtAudience) list.add("dpad_up");
+            if (!scenario.pick.equals("near") && !scenario.pick.equals("far")) {
+                // CAMERA: nothing to press
+            } else if (scenario.pick.equals("near") != scenario.blue()) {
+                list.add("x");
+            } else {
+                list.add("x");
+                list.add("x");
+            }
+        } else if (op.equals("Auto4") || op.equals("Auto5")) {
             if (scenario.blue()) list.add("y");
             if (scenario.start.equals("far")) list.add("dpad_up");
             if (scenario.pick.equals("near")) list.add("x");
@@ -219,14 +234,14 @@ public class SimContext {
         for (String p : scenario.presses.split(",")) {
             if (!p.trim().isEmpty()) list.add(p.trim());
         }
-        // presses start 2 s into INIT (after the camera setup), 0.4 s apart, held 0.15 s
+        // presses start 2 s into INIT (after the camera setup), 0.3 s apart, held 0.15 s
         double at = Math.min(2.0, scenario.initTime * 0.5);
         for (String b : list) {
             pressTimes.add(new double[] {at, 1, 1});
             pressButtons.add(b);
             pressTimes.add(new double[] {at + 0.15, 1, 0});
             pressButtons.add(b);
-            at += 0.4;
+            at += 0.3;
         }
         if (at > scenario.initTime - 0.5 && !list.isEmpty()) {
             throw new IllegalArgumentException("initTime too short for the INIT button presses");

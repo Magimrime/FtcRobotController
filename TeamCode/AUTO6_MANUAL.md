@@ -11,11 +11,11 @@ For a driver who has never run it. The same steps are on the one-page card below
 2. **INIT**: Driver Hub ▸ AUTONOMOUS ▸ **Auto6 Limelight** ▸ **INIT**. Hands off the robot for 1 second.
 3. **Pick** on either gamepad:
    * **CIRCLE** = RED, **TRIANGLE** = BLUE
-   * **dpad up or down** = start spot: NEAR-WALL spot (red C1, blue D6) ↔ FAR-WALL spot (red C6, blue D1). Either button flips it; it starts on NEAR-WALL.
-   * **SQUARE** = which CELL is up: CAMERA (the camera decides) → NEAR → FAR
+   * **dpad up or down** = start spot: **AUDIENCE WALL** (red C1, blue D1) ↔ **OPPOSITE WALL**, the wall opposite the audience (red C6, blue D6). Either button flips it; it starts on AUDIENCE WALL.
+   * **SQUARE** = which CELL is up: CAMERA (the camera decides) → AUDIENCE (the CELL on the audience-wall side) → OPPOSITE
    * **CROSS (X)** = what says where the robot is: **WHEEL ENCODERS** (default) ↔ PINPOINT
 4. **Check** the Driver Hub screen:
-   * The top line, e.g. `>> RED | NEAR-WALL SPOT C1 | NEAR CELL UP <<`, and the map under it match the field.
+   * The top line, e.g. `>> RED | AUDIENCE WALL C1 | AUDIENCE CELL UP <<`, and the map under it match the field.
    * **Camera** starts with **OK**. A WARNING: check the alliance and the tile.
    * The **SHOOT** line says `it will shoot from here`. `!! NO tag ...`: the camera does not see the CELL behind the robot, and **it will not shoot at a CELL it cannot see**.
    * **Up** says **CAN'T TELL** or the wrong CELL: press **SQUARE** until it shows the CELL that is really up.
@@ -106,8 +106,12 @@ Auto6 checks the pods against the wheels while it drives. If a pod counts backwa
 
 | Start spot | Red tile | Blue tile | Front pressed on |
 |---|---|---|---|
-| NEAR-WALL (the default) | C1 | D6 | red: audience wall, blue: wall opposite the audience |
-| FAR-WALL (press dpad up or down once) | C6 | D1 | red: wall opposite the audience, blue: audience wall |
+| AUDIENCE WALL (the default) | C1 | D1 | the audience wall |
+| OPPOSITE WALL (press dpad up or down once) | C6 | D6 | the wall opposite the audience |
+
+Spots and CELLs are named by their wall, the same words for red and blue (changed 2026-12-09; before, they were called NEAR and FAR, counted from each alliance's own GARDEN, so blue's "near" was on the other side of the field from red's). The field is a half-turn copy for blue: **red's GARDEN is by the audience wall, blue's GARDEN is by the opposite wall.** The start on your GARDEN's wall (red C1, blue D6) is the one with the full plan, see section 4.
+
+The route notes and the settings table further down still say near and far, as the code does: **near = your GARDEN's wall** (red: audience wall, blue: opposite wall), **far = the other wall**.
 
 There is no side-wall start.
 
@@ -123,11 +127,11 @@ Select **Auto6 Limelight** and press **INIT**. **Don't touch the robot for about
 |---|---|
 | **CIRCLE** | RED alliance |
 | **TRIANGLE** | BLUE alliance |
-| **dpad up** or **dpad down** | start spot: NEAR-WALL ↔ FAR-WALL (either button flips it, so one working button is enough) |
-| **SQUARE** | which CELL is up: CAMERA → NEAR → FAR → CAMERA ... |
+| **dpad up** or **dpad down** | start spot: AUDIENCE WALL ↔ OPPOSITE WALL (either button flips it, so one working button is enough) |
+| **SQUARE** | which CELL is up: CAMERA → AUDIENCE → OPPOSITE → CAMERA ... |
 | **CROSS (X)** | what says where the robot is: WHEEL ENCODERS ↔ PINPOINT |
 
-If nothing is pressed, Auto6 uses RED, NEAR-WALL, CAMERA, WHEEL ENCODERS. (On an Xbox-style gamepad the same buttons are B, Y, X and A.)
+If nothing is pressed, Auto6 uses RED, AUDIENCE WALL, CAMERA, WHEEL ENCODERS. The wall picks stay as they are when you change the alliance: BLUE with nothing else pressed is the AUDIENCE WALL too, tile D1 (before 2026-12-09 it was D6). (On an Xbox-style gamepad the same buttons are B, Y, X and A.)
 
 ### Wheel encoders or Pinpoint (CROSS)
 
@@ -140,17 +144,17 @@ If nothing is pressed, Auto6 uses RED, NEAR-WALL, CAMERA, WHEEL ENCODERS. (On an
 
 * **CAMERA** (default): the Limelight decides from what it sees in INIT.
 * If the **Up** line says **CAN'T TELL**, or you can see the HIVE and the camera's answer is wrong: press **SQUARE** until it shows the CELL that is really up.
-* This matters most on the **near-wall spot with the FAR CELL up**. From there the camera often sees no tags of the near CELL. Without your pick it looks, does not shoot (no tag, no shot), and then crosses; with FAR picked it crosses at once, about a second sooner.
+* This matters most when **the CELL on the other wall is up**, not the one behind the robot. From its spot the camera often sees no tags of the CELL behind it. Without your pick it looks, does not shoot (no tag, no shot), and then crosses; with the right CELL picked it crosses at once, about a second sooner.
 
 ### The INIT screen
 
-Example: red alliance, near-wall spot, near CELL up.
+Example: red alliance, on the audience wall, audience-wall CELL up.
 
 ```
 ######## AUTO6 LIMELIGHT + PINPOINT ########
->> RED  |  NEAR-WALL SPOT C1  |  NEAR CELL UP <<
+>> RED  |  AUDIENCE WALL C1  |  AUDIENCE CELL UP <<
  +WALL OPPOSITE AUDIENCE--+
-R|          F             |B
+R|          O             |B
 R|          .             |B
 R|    .......             |B
 R|L   .                   |B
@@ -163,21 +167,21 @@ R|   ........             |B
 R| ....    ..             |B
 R| G       .v             |B
  +--------AUDIENCE--------+
-R red wall  B blue wall  RED = us   N F start spots
+R red wall  B blue wall  RED = us   A O start spots
 ^ robot (points where the intake faces)  U/d our CELL up/down
 h their HIVE  G GARDEN  L park  . route
    CIRCLE red / TRIANGLE blue
-   DPAD up or down start spot: [NEAR WALL]  far wall
+   DPAD up or down start: [AUDIENCE WALL]  opposite wall
    CROSS (X) position by: [WHEEL ENCODERS]  pinpoint
-   SQUARE up CELL: [CAMERA] near  far   (the camera sees it)
+   SQUARE up CELL: [CAMERA] audience  opposite   (the camera sees it)
 CHECK: robot on tile C1, front FLAT on the AUDIENCE wall, back to the RED HIVE
        launcher pointing at the CELL: the first shots go from exactly here, no aiming
-PLAN: shoot near > GARDEN > cross > shoot far > LEAVE (about 29.0 s)
-SHOOT: it sees 3 of the near CELL's 4 tags: it will shoot from here
-Camera : OK: RED AUDIENCE straight behind, 53 in.: matches RED, NEAR-WALL SPOT
+PLAN: shoot AUDIENCE > GARDEN > cross > shoot OPPOSITE > LEAVE (about 29.0 s)
+SHOOT: it sees 3 of the AUDIENCE CELL's 4 tags: it will shoot from here
+Camera : OK: RED AUDIENCE straight behind, 53 in.: matches RED, AUDIENCE WALL
 Limelight : connected, 46 pictures a second
 Camera setup : slot 1 is AprilTags, tag size 82.55 mm: OK (nothing written)
-Up : near 3 tags 30.6 in. up | far 4 tags 9.8 in. up -> NEAR CELL UP
+Up : AUDIENCE 3 tags 30.6 in. up | OPPOSITE 4 tags 9.8 in. up -> AUDIENCE CELL UP
 Odometry : WHEEL ENCODERS + hub IMU (the CROSS pick). Pinpoint READY, not used
 Pods : X 0  Y 0 (push it forward: X goes up; to its left: Y goes up)
 Turret : OFF: held still (brake). Point the launcher straight back.
@@ -204,12 +208,14 @@ Changing the alliance or the spot resets the robot's position to that spot, so y
 
 The plan depends on the start spot and which CELL is up. Times are estimates.
 
-| Start spot | CELL up | Plan |
-|---|---|---|
-| NEAR-WALL | near | shoot near > GARDEN > cross > shoot far > LEAVE (29.0 s) |
-| NEAR-WALL | far | cross > shoot far > park (16.3 s) |
-| FAR-WALL | far | shoot far > cross + GARDEN > shoot near > LEAVE (25.9 s) |
-| FAR-WALL | near | cross > shoot near > GARDEN > park (28.1 s) |
+| Red start | Blue start | CELL up | Plan |
+|---|---|---|---|
+| AUDIENCE WALL (C1) | OPPOSITE WALL (D6) | the one behind the robot | shoot it > GARDEN > cross > shoot the other CELL > LEAVE (29.0 s) |
+| AUDIENCE WALL (C1) | OPPOSITE WALL (D6) | the other one | cross > shoot > park (16.3 s) |
+| OPPOSITE WALL (C6) | AUDIENCE WALL (D1) | the one behind the robot | shoot it > cross + GARDEN > shoot the other CELL > LEAVE (25.9 s) |
+| OPPOSITE WALL (C6) | AUDIENCE WALL (D1) | the other one | cross > shoot > GARDEN > park (28.1 s) |
+
+The first two rows are the start on your GARDEN's wall. The PLAN line on the INIT screen spells the plan out with the wall names, for example `shoot AUDIENCE > GARDEN > cross > shoot OPPOSITE > LEAVE`.
 
 The drives take longer than before 2026-12-08 because they go down the middle of the lanes, not along the walls: GARDEN and back about 10 s, a crossing about 8.5 s (simulator times; the real ones are in the run log).
 
@@ -252,7 +258,7 @@ Top to bottom:
 | Line | Message | What to do |
 |---|---|---|
 | Camera | `NO PICTURES from the Limelight yet` | Check its cable and power. Wait a few seconds after INIT. Without pictures it does not shoot. |
-| SHOOT | `!! NO tag of the near/far CELL in view: it will NOT shoot from here` | Normal if that CELL is down: it goes to the other CELL. If that CELL is up: turn the robot so its back (camera) faces the CELL, and check that nothing covers the Limelight. |
+| SHOOT | `!! NO tag of the AUDIENCE / OPPOSITE CELL in view: it will NOT shoot from here` | Normal if that CELL is down: it goes to the other CELL. If that CELL is up: turn the robot so its back (camera) faces the CELL, and check that nothing covers the Limelight. |
 | SHOOT | `!! NO LIMELIGHT` / `!! no pictures from the camera yet` | Cable, power, `limelight` in the configuration. Until it has pictures it will not shoot at all. |
 | AUTO | `NO tag of the ... CELL in view ...: NO SHOT` | The camera did not see the CELL it was about to shoot at. Check the camera's mount and tilt, and where the robot stood. |
 | AUTO | `stopped N in. short of the wall` | Something was between the robot and the wall (a FLOWER, a robot). It kept its position as it was. |

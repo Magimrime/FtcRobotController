@@ -95,13 +95,18 @@ import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
  *
  * BEFORE START (INIT), with either gamepad (REV gamepad symbols; an Xbox-style pad has B / Y / X there):
  *   CIRCLE / TRIANGLE  alliance: CIRCLE = RED, TRIANGLE = BLUE
- *   dpad up or down    start spot: NEAR-WALL spot (red C1, blue D6: Auto3's start) <-> FAR-WALL spot
- *                      (red C6, blue D1). Either button flips it, so one button alone reaches both.
- *   SQUARE             which CELL is up: CAMERA (the camera decides) -> NEAR -> FAR -> CAMERA ...
+ *   dpad up or down    start spot: on the AUDIENCE WALL (red C1, blue D1) <-> on the OPPOSITE WALL, the
+ *                      wall opposite the audience (red C6, blue D6). Either button flips it.
+ *   SQUARE             which CELL is up: CAMERA (the camera decides) -> the AUDIENCE-wall CELL -> the
+ *                      OPPOSITE-wall CELL -> CAMERA ...
+ * The screen and the log name spots and CELLs by their WALL, the same words for red and blue (Jin,
+ * 2026-12-09). Inside, the plan still works in "our side" terms: NEAR = the wall our GARDEN is on
+ * (red: the audience wall, blue: the opposite wall), FAR = the other one. The field is a half-turn
+ * copy for blue, so one set of routes serves both.
  *   CROSS (X)          what says where the robot is: WHEEL ENCODERS (+ the Control Hub IMU) <-> PINPOINT
  * The screen shows the picks in big letters and draws the field the way the audience sees it,
  * with the robot, both HIVEs and the route it will drive. Check it against the real field.
- * Nothing pressed: RED, NEAR WALL, CAMERA, WHEEL ENCODERS.
+ * Nothing pressed: RED, AUDIENCE WALL (tile C1), CAMERA, WHEEL ENCODERS.
  *
  * THE ROBOT ALWAYS STARTS with its front (intake) pressed on the wall and its back (camera and
  * launcher) facing our HIVE.
@@ -346,7 +351,7 @@ public class Auto6 extends LinearOpMode {
     static final double REALIGN_MIN = 6;       // inches: further than this from straight in front of the CELL = slide over first (was 2.5)
     static final double AIM_AGREE = 6;         // degrees: camera and odometry aims closer than this = use the camera
     // The HIVE tags are ids 30-45: 4 in a row under each CELL, the CELLS in this order (from the SDK's tag list).
-    static final String[] CELLS = {"RED SCORING", "RED AUDIENCE", "BLUE AUDIENCE", "BLUE SCORING"};
+    static final String[] CELLS = {"RED OPPOSITE", "RED AUDIENCE", "BLUE AUDIENCE", "BLUE OPPOSITE"};
     // Their middles on the field as the audience sees it (inches from the red wall, from the audience wall):
     // red's HIVE is NEAR_CELL_XY / FAR_CELL_XY, blue's the same turned half a turn. Only for flatTag.
     static final double[][] CELL_FIELD_XY = {{59, 82}, {59, 62}, {85, 62}, {85, 82}};
@@ -504,13 +509,42 @@ public class Auto6 extends LinearOpMode {
 
     static final int NEAR = 0, FAR = 1, SIDE = 2;                    // start spots / where the robot is
     static final int UP_NEAR = 0, UP_FAR = 1, UP_UNKNOWN = 2;        // which CELL is up
-    static final int PICK_CAMERA = 0, PICK_NEAR = 1, PICK_FAR = 2;   // the SQUARE pick
-    static final String[] SPOT_NAMES = {"NEAR-WALL SPOT", "FAR-WALL SPOT", "SIDE-WALL SPOT"};
-    static final String[] UP_NAMES = {"NEAR CELL UP", "FAR CELL UP", "CAN'T TELL"};
+    static final int PICK_CAMERA = 0, PICK_NEAR = 1, PICK_FAR = 2;   // the SQUARE pick, in "our side" terms
 
     boolean blue = false;
-    int startSpot = NEAR;
-    int upPick = PICK_CAMERA;
+    // The drivers pick by WALL, the same words for red and blue: the AUDIENCE wall or the wall OPPOSITE
+    // the audience. readPicks turns that into the plan's "our side" terms for the alliance picked:
+    // NEAR = the wall our GARDEN is on = red's audience wall, blue's opposite wall.
+    boolean startAtAudience = true;  // the dpad pick
+    int squarePick = 0;              // the SQUARE pick: 0 = CAMERA, 1 = the AUDIENCE-wall CELL is up, 2 = the OPPOSITE-wall CELL
+    int startSpot = NEAR;            // = startAtAudience, for this alliance
+    int upPick = PICK_CAMERA;        // = squarePick, for this alliance
+
+    /** The word on the screen for a NEAR / FAR spot or CELL: the wall it is on, the same for red and blue. */
+    static String wallWord(boolean blue, int nearOrFar) {
+        return (nearOrFar == NEAR) != blue ? "AUDIENCE" : "OPPOSITE";
+    }
+
+    String wallWord(int nearOrFar) {
+        return wallWord(blue, nearOrFar);
+    }
+
+    String spotName(int spot) {
+        return spot == SIDE ? "SIDE-WALL SPOT" : wallWord(spot) + " WALL";
+    }
+
+    String upName(int up) {
+        return up == UP_UNKNOWN ? "CAN'T TELL" : wallWord(up) + " CELL UP";
+    }
+
+    String pickName() {
+        return squarePick == 1 ? "AUDIENCE" : squarePick == 2 ? "OPPOSITE" : "CAMERA";
+    }
+
+    /** A plan word for the screen: "shoot near" -> "shoot AUDIENCE" (red) or "shoot OPPOSITE" (blue). */
+    String planWord(String word) {
+        return word.replace("near", wallWord(NEAR)).replace("far", wallWord(FAR));
+    }
 
     int spot;           // where the robot is now: NEAR, FAR or SIDE
     int held;           // POLLEN in the robot (it can't sense them: 4 at START, 0 after a volley, 4 after the GARDEN)
@@ -644,8 +678,8 @@ public class Auto6 extends LinearOpMode {
         match.reset();
         openLog();
         logRow("init", String.format("%s; %s %s; up pick %s; camera says %s; camera check: %s; up: %s; limelight: %s; setup: %s;"
-                        + " odometry: %s; turret: %s", blue ? "BLUE" : "RED", SPOT_NAMES[startSpot], tile(blue, startSpot),
-                upPick == PICK_NEAR ? "NEAR" : upPick == PICK_FAR ? "FAR" : "CAMERA", UP_NAMES[cameraUp],
+                        + " odometry: %s; turret: %s", blue ? "BLUE" : "RED", spotName(startSpot), tile(blue, startSpot),
+                pickName(), upName(cameraUp),
                 limelight == null ? cameraNote : initCheck, upNote, limelight == null ? "none" : cameraLine(), cameraSetup,
                 odometryLine(), turretNote));
         try {
@@ -863,7 +897,7 @@ public class Auto6 extends LinearOpMode {
 
     /** Side-wall spot to the near-wall or far-wall spot: off the wall, turn, round the HIVE frame, into the wall. */
     void fromSide(int to) {
-        step(to == FAR ? "to the far-wall spot" : "to the near-wall spot");
+        step("to the " + spotName(to) + " spot");
         leaveWall(LEAVE_WALL);
         turnAt(SIDE_OFF[0][0], SIDE_OFF[0][1], to == FAR ? 90 : 270);
         pressWall(to);
@@ -1387,7 +1421,7 @@ public class Auto6 extends LinearOpMode {
      */
     void shootHere() {
         int behind = spot == NEAR ? UP_NEAR : UP_FAR;
-        String cell = behind == UP_NEAR ? "near" : "far";
+        String cell = wallWord(behind);
         step("look, shoot the " + cell + " CELL");
         double pathHeading = planHeading;
         ElapsedTime timer = new ElapsedTime();
@@ -2009,7 +2043,7 @@ public class Auto6 extends LinearOpMode {
 
     // ================================================================ CAMERA
 
-    /** Tag row of our near / far CELL (0-3, see CELLS). Red: near = RED AUDIENCE. Blue: near = BLUE SCORING. */
+    /** Tag row of our near / far CELL (0-3, see CELLS). Red: near = RED AUDIENCE. Blue: near = BLUE OPPOSITE. */
     int nearCellIndex() {
         return blue ? 3 : 1;
     }
@@ -2042,10 +2076,10 @@ public class Auto6 extends LinearOpMode {
         }
         picturesPerSecond = pictures / LOOK_TIME;
         CellLook n = cellLook(nearCellIndex()), f = cellLook(farCellIndex());
-        logRow("look", String.format(Locale.US, "%s: %d pictures (%s); near CELL %d tags %.1f behind %.1f right %.1f up%s;"
-                        + " far CELL %d tags %.1f behind %.1f right %.1f up%s", what, pictures, cameraState(),
-                n.tags, n.behind, n.right, n.up, n.flat ? " (NO 3D: from the angles + odometry)" : "",
-                f.tags, f.behind, f.right, f.up, f.flat ? " (NO 3D: from the angles + odometry)" : ""));
+        logRow("look", String.format(Locale.US, "%s: %d pictures (%s); %s CELL %d tags %.1f behind %.1f right %.1f up%s;"
+                        + " %s CELL %d tags %.1f behind %.1f right %.1f up%s", what, pictures, cameraState(),
+                wallWord(NEAR), n.tags, n.behind, n.right, n.up, n.flat ? " (NO 3D: from the angles + odometry)" : "",
+                wallWord(FAR), f.tags, f.behind, f.right, f.up, f.flat ? " (NO 3D: from the angles + odometry)" : ""));
         fixFromCamera();
         lastLookPose = new double[] {posX, posY, heading};
         logRow("look", "after the look: " + fixNote);
@@ -2118,8 +2152,8 @@ public class Auto6 extends LinearOpMode {
         }
         double shift = Range.clip(sumShift / n, -HIVE_SHIFT_MAX, HIVE_SHIFT_MAX);
         if (Math.abs(shift - hiveShiftY) > 1) {
-            note(String.format(Locale.US, "  the camera sees our HIVE %.1f in. %s the near wall than assumed: the legs move with it",
-                    Math.abs(shift), shift > 0 ? "further from" : "closer to"));
+            note(String.format(Locale.US, "  the camera sees our HIVE %.1f in. %s the %s wall than assumed: the legs move with it",
+                    Math.abs(shift), shift > 0 ? "further from" : "closer to", wallWord(NEAR)));
         }
         hiveShiftY = shift;
         if (trustStart() || !CAMERA_FIXES_X) {
@@ -2349,13 +2383,13 @@ public class Auto6 extends LinearOpMode {
      */
     int behindState(int which, double reference) {
         int other = which == UP_NEAR ? UP_FAR : UP_NEAR;
-        String name = which == UP_NEAR ? "near" : "far";
+        String name = wallWord(which);
         if (pictures < MIN_PICTURES) {
-            upNote = "only " + pictures + " pictures from the Limelight (" + cameraState() + ") -> " + UP_NAMES[UP_UNKNOWN];
+            upNote = "only " + pictures + " pictures from the Limelight (" + cameraState() + ") -> " + upName(UP_UNKNOWN);
             return UP_UNKNOWN;
         }
         if (cameraMoved()) {
-            upNote = cameraNote + " -> " + UP_NAMES[UP_UNKNOWN];
+            upNote = cameraNote + " -> " + upName(UP_UNKNOWN);
             return UP_UNKNOWN;
         }
         if (Double.isNaN(reference)) {
@@ -2367,18 +2401,18 @@ public class Auto6 extends LinearOpMode {
             // before, and took that as "our CELL went down". Nothing at all means the camera can't
             // see the HIVE (blocked? knocked? robot not where it thinks?), not that the CELL moved.
             upNote = String.format(Locale.US, "%s CELL: the camera sees NO tags at all (%d pictures): blocked or not looking at the HIVE -> %s",
-                    name, pictures, UP_NAMES[UP_UNKNOWN]);
+                    name, pictures, upName(UP_UNKNOWN));
             return UP_UNKNOWN;
         }
         if (c.tags == 0) {
             upNote = String.format(Locale.US, "%s CELL: its tags are GONE while %d other tags are in view (up it showed them at %.1f in.) -> %s",
-                    name, tagsInLook(), reference, UP_NAMES[other]);
+                    name, tagsInLook(), reference, upName(other));
             return other;
         }
         double moved = c.up - reference;
         int answer = Math.abs(moved) <= TIP_MOVE ? which : other;
         upNote = String.format(Locale.US, "%s CELL: %d tags at %.1f in. high, %+.1f from %.1f when up -> %s",
-                name, c.tags, c.up, moved, reference, UP_NAMES[answer]);
+                name, c.tags, c.up, moved, reference, upName(answer));
         return answer;
     }
 
@@ -2454,8 +2488,8 @@ public class Auto6 extends LinearOpMode {
     /** Which CELL of our HIVE is up, from the last look. Sets upNote for the screen. */
     int whichIsUp() {
         CellLook n = cellLook(nearCellIndex()), f = cellLook(farCellIndex());
-        String seen = String.format("near %d tags %s | far %d tags %s", n.tags, n.tags > 0 ? String.format("%.1f in. up", n.up) : "",
-                f.tags, f.tags > 0 ? String.format("%.1f in. up", f.up) : "");
+        String seen = String.format("%s %d tags %s | %s %d tags %s", wallWord(NEAR), n.tags, n.tags > 0 ? String.format("%.1f in. up", n.up) : "",
+                wallWord(FAR), f.tags, f.tags > 0 ? String.format("%.1f in. up", f.up) : "");
         int answer = UP_UNKNOWN;
         if (ONE_CELL_SPLIT > 0 && n.tags + f.tags > 0) {
             // Each CELL seen (even 1 tag) says it on its own: tags above the split = that CELL is up,
@@ -2472,7 +2506,7 @@ public class Auto6 extends LinearOpMode {
         String why = pictures == 0 ? "NO PICTURES from the Limelight (" + cameraState() + "): cable? power? configured?"
                 : offPipeline ? "the Limelight is not on its AprilTag slot " + PIPE_TAGS
                 : n.tags + f.tags == 0 ? "no tags of our HIVE in view" : seen;
-        upNote = why + " -> " + UP_NAMES[answer];
+        upNote = why + " -> " + upName(answer);
         return answer;
     }
 
@@ -2583,9 +2617,9 @@ public class Auto6 extends LinearOpMode {
             return "OK: our " + alliance + " HIVE in view (" + ours + " tags)";
         }
         int want = startSpot == NEAR ? nearCellIndex() : farCellIndex();
-        if (straight == -1) return "no CELL straight behind: is the robot on the " + SPOT_NAMES[startSpot].toLowerCase() + "?";
+        if (straight == -1) return "no CELL straight behind: is the robot on the " + spotName(startSpot) + "?";
         if (straight == want) {
-            return String.format("OK: %s straight behind, %.0f in.: matches %s, %s", CELLS[straight], nearest, alliance, SPOT_NAMES[startSpot]);
+            return String.format("OK: %s straight behind, %.0f in.: matches %s, %s", CELLS[straight], nearest, alliance, spotName(startSpot));
         }
         boolean otherAlliance = straight != nearCellIndex() && straight != farCellIndex();
         return "WARNING: " + CELLS[straight] + " is straight behind. "
@@ -3042,21 +3076,24 @@ public class Auto6 extends LinearOpMode {
     // ================================================================ THE PICKS
 
     /**
-     * INIT: CIRCLE (b) / TRIANGLE (y) alliance, dpad up or down flips the start spot, SQUARE (x) which CELL is up,
-     * CROSS (a, the X button of a PlayStation-style pad) wheel encoders / Pinpoint. Either gamepad.
+     * INIT: CIRCLE (b) / TRIANGLE (y) alliance, dpad up or down flips the start spot (AUDIENCE wall /
+     * OPPOSITE wall), SQUARE (x) which CELL is up, CROSS (a, the X button of a PlayStation-style pad)
+     * wheel encoders / Pinpoint. Either gamepad. The wall picks stay as picked when the alliance changes.
      */
     void readPicks() {
         boolean moved = false;
         if (gamepad1.bWasPressed() | gamepad2.bWasPressed()) { blue = false; moved = true; }  // b = CIRCLE. Single | so both are read
         if (gamepad1.yWasPressed() | gamepad2.yWasPressed()) { blue = true; moved = true; }  // y = TRIANGLE
-        // Either dpad button flips the spot. (Before, down only meant NEAR, which is where it starts,
-        // so the first press of down changed nothing on the screen.)
+        // Either dpad button flips the spot. (Before, down only meant the spot it starts on, so the
+        // first press of down changed nothing on the screen.)
         if (gamepad1.dpadDownWasPressed() | gamepad2.dpadDownWasPressed()
                 | gamepad1.dpadUpWasPressed() | gamepad2.dpadUpWasPressed()) {
-            startSpot = startSpot == NEAR ? FAR : NEAR;
+            startAtAudience = !startAtAudience;
             moved = true;
         }
-        if (gamepad1.xWasPressed() | gamepad2.xWasPressed()) { upPick = (upPick + 1) % 3; }  // x = SQUARE
+        if (gamepad1.xWasPressed() | gamepad2.xWasPressed()) { squarePick = (squarePick + 1) % 3; }  // x = SQUARE
+        startSpot = startAtAudience != blue ? NEAR : FAR;  // red's NEAR wall is the audience wall, blue's FAR wall is
+        upPick = squarePick == 0 ? PICK_CAMERA : (squarePick == 1) != blue ? PICK_NEAR : PICK_FAR;
         if (gamepad1.aWasPressed() | gamepad2.aWasPressed()) { usePinpoint = !usePinpoint; moved = true; }  // a = CROSS
         if (moved) {
             startOdometry(spotPose(startSpot));  // the robot is on the new spot now
@@ -3087,13 +3124,13 @@ public class Auto6 extends LinearOpMode {
         }
         List<PlanStep> plan = shownPlan;
         telemetry.addLine("######## AUTO6 LIMELIGHT + PINPOINT ########");
-        telemetry.addLine(String.format(">> %s  |  %s %s  |  %s <<", alliance, SPOT_NAMES[startSpot], tile(blue, startSpot), UP_NAMES[up]));
+        telemetry.addLine(String.format(">> %s  |  %s %s  |  %s <<", alliance, spotName(startSpot), tile(blue, startSpot), upName(up)));
         showMap(plan, up);  // right under the picks: the first thing to check
         telemetry.addLine("   CIRCLE red / TRIANGLE blue");
-        telemetry.addLine("   DPAD up or down start spot: " + (startSpot == FAR ? " near wall  [FAR WALL]" : "[NEAR WALL]  far wall"));
+        telemetry.addLine("   DPAD up or down start: " + (startAtAudience ? "[AUDIENCE WALL]  opposite wall" : " audience wall  [OPPOSITE WALL]"));
         telemetry.addLine("   CROSS (X) position by: " + (usePinpoint ? " wheel encoders  [PINPOINT]" : "[WHEEL ENCODERS]  pinpoint")
                 + (usePinpoint && pinpoint == null ? "   (NO pinpoint in the configuration: wheel encoders)" : ""));
-        telemetry.addLine("   SQUARE up CELL: " + (upPick == PICK_CAMERA ? "[CAMERA] near  far" : upPick == PICK_NEAR ? " camera [NEAR] far" : " camera  near [FAR]")
+        telemetry.addLine("   SQUARE up CELL: " + (squarePick == 0 ? "[CAMERA] audience  opposite" : squarePick == 1 ? " camera [AUDIENCE] opposite" : " camera  audience [OPPOSITE]")
                 + "   (" + upWhy + ")");
         telemetry.addLine("CHECK: robot on tile " + tile(blue, startSpot) + ", front FLAT on " + wallName(blue, startSpot)
                 + ", back to the " + alliance + " HIVE");
@@ -3103,12 +3140,12 @@ public class Auto6 extends LinearOpMode {
         StringBuilder words = new StringBuilder();
         double total = 0;
         for (PlanStep s : plan) {
-            words.append(words.length() > 0 ? " > " : "").append(s.word);
+            words.append(words.length() > 0 ? " > " : "").append(planWord(s.word));
             total += s.seconds;
         }
         telemetry.addLine(String.format("PLAN: %s (about %.1f s)", words, total));
         if (SHOOT_NEEDS_TAG && startSpot != SIDE) {
-            String cellName = startSpot == NEAR ? "near" : "far";
+            String cellName = wallWord(startSpot);
             telemetry.addLine(limelight == null ? "!! NO LIMELIGHT: it will NOT SHOOT at all (it only shoots at a CELL whose tag it sees)"
                     : initCellTags > 0 ? "SHOOT: it sees " + initCellTags + " of the " + cellName + " CELL's 4 tags: it will shoot from here"
                     : initCellTags == 0 ? "!! NO tag of the " + cellName + " CELL in view: it will NOT shoot from here, it goes to the other CELL."
@@ -3138,11 +3175,11 @@ public class Auto6 extends LinearOpMode {
 
     void show(String now) {
         telemetry.addLine(String.format(">> %s  |  started %s %s  |  up pick %s  |  %.1f s left <<", blue ? "BLUE" : "RED",
-                SPOT_NAMES[startSpot], tile(blue, startSpot), upPick == PICK_NEAR ? "NEAR" : upPick == PICK_FAR ? "FAR" : "CAMERA", timeLeft()));
+                spotName(startSpot), tile(blue, startSpot), pickName(), timeLeft()));
         showMap(null, upBelief);
         telemetry.addData("Step", doing);
         telemetry.addData("Doing", now);
-        telemetry.addData("Thinks", "%s (%s), holds %d, TIPS so far %d", UP_NAMES[upBelief], upFrom, held, tips);
+        telemetry.addData("Thinks", "%s (%s), holds %d, TIPS so far %d", upName(upBelief), upFrom, held, tips);
         for (String n : lookNotes) {
             telemetry.addLine("  " + n);
         }
@@ -3245,8 +3282,8 @@ public class Auto6 extends LinearOpMode {
         }
         mark(map, blue, 10, 2, 'G');                       // our GARDEN corner
         mark(map, blue, 5, 108, 'L');                      // the LOADING ZONE (tile A5 / F2): it parks with its side in it
-        mark(map, blue, NEAR_SPOT[0], NEAR_SPOT[1], 'N');
-        mark(map, blue, FAR_SPOT[0], FAR_SPOT[1], 'F');
+        mark(map, blue, NEAR_SPOT[0], NEAR_SPOT[1], blue ? 'O' : 'A');  // A = the spot on the Audience wall, O = on the Opposite wall
+        mark(map, blue, FAR_SPOT[0], FAR_SPOT[1], blue ? 'A' : 'O');
         // The robot: an arrow pointing where its FRONT (intake) faces, as the audience sees it.
         double a = wrapDegrees(h + (blue ? 180 : 0));  // 90 = toward the top of the drawing
         mark(map, blue, x, y, Math.abs(a) <= 45 ? '>' : Math.abs(a) >= 135 ? '<' : a > 0 ? '^' : 'v');
@@ -3266,7 +3303,7 @@ public class Auto6 extends LinearOpMode {
             lines.add("R|" + new String(row) + "|B");
         }
         lines.add(bottom.append('+').toString());
-        lines.add("R red wall  B blue wall  " + (blue ? "BLUE" : "RED") + " = us   N F start spots");
+        lines.add("R red wall  B blue wall  " + (blue ? "BLUE" : "RED") + " = us   A O start spots");
         lines.add("^ robot (points where the intake faces)  U/d our CELL up/down");
         lines.add("h their HIVE  G GARDEN  L park  " + (plan != null ? ". route" : "o driven"));
         return lines;

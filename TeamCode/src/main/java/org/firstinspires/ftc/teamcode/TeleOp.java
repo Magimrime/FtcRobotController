@@ -155,9 +155,11 @@ public class TeleOp extends LinearOpMode {
     // turns AWAY from the tags, the lock finds out by itself, uses -1 and says so on the "Lock check"
     // line: then write -1 here.
     private static final int CAMERA_SIGN = +1;
-    // The Control Hub, as mounted on the robot (the same as Auto2-Auto6).
-    private static final RevHubOrientationOnRobot.LogoFacingDirection HUB_LOGO = RevHubOrientationOnRobot.LogoFacingDirection.UP;
-    private static final RevHubOrientationOnRobot.UsbFacingDirection HUB_USB = RevHubOrientationOnRobot.UsbFacingDirection.FORWARD;
+    // The Control Hub, as mounted on the robot (Jin's photo, 2026-12-09): standing upright on the robot's
+    // left side, REV logo facing the robot's LEFT, USB ports pointing UP. A wrong pair here makes the IMU
+    // measure turns about the wrong axis: the heading then hardly moves while the robot turns.
+    private static final RevHubOrientationOnRobot.LogoFacingDirection HUB_LOGO = RevHubOrientationOnRobot.LogoFacingDirection.LEFT;
+    private static final RevHubOrientationOnRobot.UsbFacingDirection HUB_USB = RevHubOrientationOnRobot.UsbFacingDirection.UP;
     // HIVE tags 30-45, 4 per CELL in a row, this many inches along the row from the CELL's middle.
     private static final double[] TAG_PLACE = {-6.5, -2.75, 2.75, 6.5};
     private static final String[] CELLS = {"RED SCORING", "RED AUDIENCE", "BLUE AUDIENCE", "BLUE SCORING"};

@@ -115,11 +115,12 @@ public class PinpointTest extends LinearOpMode {
     // This test measures the real number (the "Measured" line).
     private static final double STRAFE_FACTOR = 0.9;
 
-    // How the Control Hub sits on the robot (same as Auto5): REV logo up, USB ports toward the front.
+    // How the Control Hub sits on the robot (Jin's photo, 2026-12-09): standing upright on the robot's left
+    // side, REV logo facing the robot's LEFT, USB ports pointing UP. Keep equal to TeleOp's and Auto6's.
     private static final RevHubOrientationOnRobot.LogoFacingDirection HUB_LOGO =
-            RevHubOrientationOnRobot.LogoFacingDirection.UP;
+            RevHubOrientationOnRobot.LogoFacingDirection.LEFT;
     private static final RevHubOrientationOnRobot.UsbFacingDirection HUB_USB =
-            RevHubOrientationOnRobot.UsbFacingDirection.FORWARD;
+            RevHubOrientationOnRobot.UsbFacingDirection.UP;
 
     // ================================================================ THE FIELD AND THE MAP
 

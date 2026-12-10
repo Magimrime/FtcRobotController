@@ -475,7 +475,12 @@ public class Auto6 extends LinearOpMode {
     static final GoBildaPinpointDriver.GoBildaOdometryPods POD_KIND = GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD;
     // The X pod must count UP when the robot moves forward (intake first), the Y pod when it moves to its LEFT.
     static final GoBildaPinpointDriver.EncoderDirection X_POD_DIRECTION = GoBildaPinpointDriver.EncoderDirection.FORWARD;
-    static final GoBildaPinpointDriver.EncoderDirection Y_POD_DIRECTION = GoBildaPinpointDriver.EncoderDirection.FORWARD;
+    // Y is REVERSED since 2026-12-09: with FORWARD every real run with the Pinpoint (auto6-log-8, 10, 11, 12)
+    // ended in "the Y pod counts BACKWARD". Backing off the wall the Pinpoint read a drift to the left,
+    // the robot corrected to the right, the Pinpoint read more left, and it slid about 8 in. sideways in
+    // under a second (from the far-wall spot: over the midline) before the check switched to the wheels.
+    // That was the "moves too far to one side". Check with Pinpoint Test: slid to its LEFT by hand, Y goes up.
+    static final GoBildaPinpointDriver.EncoderDirection Y_POD_DIRECTION = GoBildaPinpointDriver.EncoderDirection.REVERSED;
     // CHECKS WHILE DRIVING (each is reported on the screen and in the log). The robot drives on the wheels
     // + IMU instead, for the rest of the run, if a pod counts the WRONG WAY (after POD_CHECK in. of the
     // wheels moving that way, the pod mostly went the other way) or hardly at all (under POD_DEAD of what

@@ -94,12 +94,14 @@ public class SimPinpoint {
         podY *= 1 + s.podNoise * rng.nextGaussian();
         if (s.podDeadX) podX = 0;
         if (s.podDeadY) podY = 0;
-        if (s.podFlipX) podX = -podX;
-        if (s.podFlipY) podY = -podY;
+        // A pod reads the right way when the code's direction matches how it is mounted (setEncoderDirections);
+        // podFlip turns it wrong on top of that.
+        if (s.podFlipX ^ (s.podMountBackX != codeFlipX)) podX = -podX;
+        if (s.podFlipY ^ (s.podMountBackY != codeFlipY)) podY = -podY;
         // counts (4-bar pods: 19.894 counts / mm; swingarm 13.263); the Pinpoint turns them back into inches with ITS pod kind
         double trueCountsPerMm = 19.89436789, codeCountsPerMm = codeFourBar ? 19.89436789 : 13.26291192;
-        ticksX += podX * MM_PER_IN * trueCountsPerMm * (codeFlipX ? -1 : 1);
-        ticksY += podY * MM_PER_IN * trueCountsPerMm * (codeFlipY ? -1 : 1);
+        ticksX += podX * MM_PER_IN * trueCountsPerMm;  // (the code's direction is already in podX / podY)
+        ticksY += podY * MM_PER_IN * trueCountsPerMm;
         double scale = trueCountsPerMm / codeCountsPerMm / s.podScale;
         double mX = podX * scale, mY = podY * scale;  // the pods as the Pinpoint reads them, inches
         // its IMU

@@ -81,7 +81,7 @@ Ports are listed in `TeamCode/HARDWARE_CONFIG.md`. The `biobuzz` config in the r
 | `Y_POD_OFFSET_MM` | 0 (not measured) | from Pinpoint Test |
 | `POD_KIND` | `goBILDA_4_BAR_POD` | 4-bar or swingarm, the pods on the robot |
 | `X_POD_DIRECTION` | `FORWARD` | what works in Pinpoint Test |
-| `Y_POD_DIRECTION` | `FORWARD` | what works in Pinpoint Test |
+| `Y_POD_DIRECTION` | `REVERSED` (since 2026-12-09) | what works in Pinpoint Test. With `FORWARD` every real run with the Pinpoint ended in `the Y pod counts BACKWARD` after an 8 in. sideways slide off the wall (run logs 8, 10, 11, 12). PinpointTest.java still says `FORWARD`: slide the robot to its left by hand there, Y should go **down** until that file is flipped too |
 
 5. Build and install the app again.
 
@@ -342,6 +342,7 @@ After changing any of these, build and install the app again.
 * Also fixed 2026-12-08: the feeders ran the opposite way to TeleOp (now the same, `LEFT_FEEDER` / `RIGHT_FEEDER`); a robot with no Limelight never aimed; more room to the midline when it turns around or goes into a wall (`TURN_X` 54, `SHOT_X` 57); the time allowed for "cross + GARDEN" (10 s, really about 15 s).
 * 2026-12-08, later: routes changed to the middle of the lanes, away from the FLOWERS (one on every wall) and the HIVE frame; no shot without a tag of the CELL; LOADING ZONE moved to tile A5 / F2; the heading is corrected on every wall. **Simulator only** (296 matches against the build before, FLOWERS added to the field): average 19.9 > 25.0 points, matches that touched a FLOWER 292 > 22 (all 22 with harsh noise), volleys into a CELL that was down 106 > 0, no midline crossing with normal noise and the right pick.
 * **Not measured, and the routes depend on them:** where the FLOWERS really are and how far they reach (`WALL_KEEP`, `FLOWERS`, `FAR_SHOT_X`), the HIVE frame (`HIVE_BOX`), the robot's size (`ROBOT_HALF`, `ROBOT_SIDE`, 8.5 in. each = a 17 in. robot), the Pinpoint pods (1b). A robot that drifts to one side while driving: check the pods first with **Pinpoint Test** (push it 48 in. forward and 48 in. to its left by hand: X and Y must each go up by 48).
+* 2026-12-09, from the robot's run logs: the "moves too far to one side" was the Pinpoint's Y pod counting backward (see `Y_POD_DIRECTION`, now `REVERSED`). **Not yet re-run on the robot with the Pinpoint picked.**
 * 2026-12-09: positioning is a pick in INIT, CROSS (X): wheel encoders (the default now) or Pinpoint. **Simulator only**, 48 matches each with normal noise: wheel encoders 28.8 points on average and about 3 in. of position error, Pinpoint 34.9 points and 1 in. With the wheel encoders 6 of 72 normal-noise matches touched the midline by up to 1 in. at the far wall (the gap there is tight, see `FAR_SHOT_X`); `STRAFE_FACTOR` is a guess until measured.
 * The camera's `CAMERA_HEIGHT` / `CAMERA_PITCH` are still guesses. If the Limelight's mount or tilt changed, the heights on the **Up** line change too: check that line in INIT against the real HIVE, and use SQUARE if it is wrong.
 * Pinpoint pod offsets are not measured yet (1b).

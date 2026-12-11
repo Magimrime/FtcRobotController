@@ -441,6 +441,17 @@ public class Auto6 extends LinearOpMode {
     // THE GARDEN: it keeps pressing into the near wall (and a bit toward our alliance wall) with the
     // intake on for GARDEN_PRESS seconds, so it takes in every ball along the wall (Jin, after run 4).
     static final double GARDEN_PRESS = 1.2, PRESS_POWER = 0.3;
+    // INTO THE GARDEN CORNER, 2026-12-10 (run logs 18, 19): driving diagonally at the corner, the robot met the
+    // near wall 7 to 10 in. before the corner and stayed there, pushing (forward 0.3, sideways only 0.15: the
+    // wall's friction held it). It never reached the POLLEN by the alliance wall, and odometry was then set to
+    // "in the corner" all the same, 7 to 10 in. wrong for the rest of the run (no CELL tags found afterwards).
+    // Now: on the wall it SLIDES toward the alliance wall, a light push forward (GARDEN_HOLD) and a strong one
+    // sideways (GARDEN_SLIDE), until the Pinpoint's pods say it has stopped (under GARDEN_STILL_IN in. in
+    // GARDEN_STILL s) or GARDEN_SLIDE_MAX s are up. X is set to the corner only when it did stop, and, with
+    // the Pinpoint picked, only when odometry agrees within GARDEN_X_TRUST in. No pods: as before, but with
+    // the stronger sideways push.
+    static final double GARDEN_HOLD = 0.15, GARDEN_SLIDE = 0.5, GARDEN_SLIDE_MAX = 2.5;
+    static final double GARDEN_STILL = 0.3, GARDEN_STILL_IN = 0.2, GARDEN_X_TRUST = 6;
     // THE CAMERA MOVED (Auto5's run 4: after ramming the GARDEN corner the webcam pointed lower; the tags it
     // knew all looked ~9 in. higher, even blue's, and it took that as our CELL going down). The heights
     // of every tag seen from a shooting spot are remembered; if, from that spot again, the tags of
@@ -672,6 +683,8 @@ public class Auto6 extends LinearOpMode {
     boolean usingPinpoint;   // this loop's move came from the Pinpoint (false: from the wheels)
     boolean pinSynced;       // pinX / pinY / pinH hold a good reading to measure the next move from
     double pinX, pinY, pinH, pinTurn;  // its last good reading (inches, inches, degrees); our heading = pinH + pinTurn
+    double podStepF, podStepL;  // what the pods rolled this loop, forward and to the robot's left (inches); 0 0 with no reading
+    boolean podSeen;         // this loop had a Pinpoint reading to take podStepF / podStepL from
     double pinHBefore;       // its heading one good reading earlier (the pods' move is turned back by the middle of the two)
     boolean hubHeads;        // this loop's heading came from the Control Hub IMU although the Pinpoint is in use
     String pinStatus = "not configured", pinNote = "";
@@ -1458,21 +1471,46 @@ public class Auto6 extends LinearOpMode {
         planY = posY;
         drivePath(new double[][] {corner}, true);  // into the corner: the walls stop it
         ElapsedTime timer = new ElapsedTime();
-        logRow("cmd", String.format(Locale.US, "pressing into the GARDEN wall for %.1f s, intake on", GARDEN_PRESS));
+        boolean pods = pinpoint != null && !pinpointOff;
+        logRow("cmd", String.format(Locale.US, "on the GARDEN wall: sliding to the corner, intake on (%.1f to %.1f s)",
+                GARDEN_PRESS, GARDEN_PRESS + (pods ? GARDEN_SLIDE_MAX : 0)));
         pressing = true;
-        while (opModeIsActive() && timer.seconds() < GARDEN_PRESS) {  // keep pressing on the wall: every ball in
+        boolean stopped = false;
+        double slid = 0, windowMove = 0;
+        ElapsedTime window = new ElapsedTime();
+        while (opModeIsActive() && timer.seconds() < GARDEN_PRESS + (pods && !stopped ? GARDEN_SLIDE_MAX : 0)) {
             updateOdometry();
-            // forward = into the near wall, right = toward our alliance wall (the corner), holding the heading
-            setWheels(PRESS_POWER, PRESS_POWER / 2, Range.clip(TWIST_GAIN * wrapDegrees(heading - planHeading), -MAX_TWIST_FIX, MAX_TWIST_FIX));
-            show("collecting: pressed on the wall");
+            if (pods && podSeen) {
+                slid -= podStepL;  // toward our alliance wall = to the robot's right
+                windowMove += Math.abs(podStepL) + Math.abs(podStepF);
+            }
+            if (window.seconds() >= GARDEN_STILL) {
+                if (pods && windowMove < GARDEN_STILL_IN && timer.seconds() > 2 * GARDEN_STILL) {
+                    stopped = true;  // the pods don't move any more: it is in the corner (or stuck)
+                }
+                windowMove = 0;
+                window.reset();
+            }
+            // forward = a light hold on the near wall, right = the slide toward our alliance wall (the corner), holding the heading
+            setWheels(GARDEN_HOLD, GARDEN_SLIDE, Range.clip(TWIST_GAIN * wrapDegrees(heading - planHeading), -MAX_TWIST_FIX, MAX_TWIST_FIX));
+            show("collecting: sliding along the wall into the corner");
         }
         setWheels(0, 0, 0);
         setIntake(0);
         pressing = false;
         posY = planY = ROBOT_HALF;  // front pressed on the near wall
-        posX = planX = ROBOT_SIDE;  // right side pressed on our alliance wall
-        pinErrX = pinErrY = 0;
-        note("GARDEN corner: odometry reset to the corner");
+        boolean xAgrees = !usingPinpoint || Math.abs(posX - ROBOT_SIDE) <= GARDEN_X_TRUST;
+        if (!pods || (stopped && xAgrees)) {
+            posX = planX = ROBOT_SIDE;  // right side pressed on our alliance wall
+            pinErrX = pinErrY = 0;
+            note(String.format(Locale.US, "GARDEN corner: odometry reset to the corner%s",
+                    pods ? String.format(Locale.US, " (slid %.1f in. along the wall, then stopped)", slid) : " (no pods to check it)"));
+        } else {
+            planX = posX;
+            pinErrY = 0;
+            note(String.format(Locale.US, "GARDEN: on the near wall, but %s: X kept at %.1f, only Y reset (slid %.1f in.)",
+                    stopped ? "odometry says it is not in the corner" : "still sliding when the time was up", posX, slid));
+        }
         squareHeading(270);
         leaveWall(LEAVE_WALL);
         pressWall(NEAR, GARDEN_RETURN_X);  // out to the near lane, along it, then straight into the wall
@@ -2809,7 +2847,12 @@ public class Auto6 extends LinearOpMode {
 
         // THE PINPOINT
         double[] pinMoved = readPinpoint();
+        podSeen = pinMoved != null;
+        podStepF = podStepL = 0;
         if (pinMoved != null) {
+            double pa = Math.toRadians(pinHBefore + wrapDegrees(pinH - pinHBefore) / 2);
+            podStepF = pinMoved[0] * Math.cos(pa) + pinMoved[1] * Math.sin(pa);
+            podStepL = -pinMoved[0] * Math.sin(pa) + pinMoved[1] * Math.cos(pa);
             checkPods(pinMoved, forward, sideways);
         }
         boolean pin = usePinpoint && pinMoved != null && !pinpointOff;  // not picked (CROSS): read and logged, moves nothing

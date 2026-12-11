@@ -15,7 +15,7 @@ Push-Location $repo
 try {
     $teamcode = 'TeamCode/src/main/java/org/firstinspires/ftc/teamcode'
     if ($env:SIM_TEAMCODE) { $teamcode = $env:SIM_TEAMCODE }
-    $opmodes = @('Auto3', 'Auto4', 'Auto5', 'Auto6')   # the OpModes the simulator can run (compiled straight from TeamCode)
+    $opmodes = @('Auto3', 'Auto4', 'Auto5', 'Auto6', 'Auto7')   # the OpModes the simulator can run (compiled straight from TeamCode)
     $sources = @(Get-ChildItem -Recurse -Filter *.java -Path sim/sdk, sim/src | ForEach-Object { $_.FullName })
     $opmodes = @($opmodes | Where-Object { Test-Path (Join-Path $teamcode "$_.java") })  # skip any not in this checkout
     $sources += $opmodes | ForEach-Object { (Resolve-Path (Join-Path $teamcode "$_.java")).Path }

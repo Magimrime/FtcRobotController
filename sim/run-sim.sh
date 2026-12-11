@@ -14,7 +14,7 @@ repo="$(dirname "$script_dir")"
 cd "$repo"
 
 teamcode="TeamCode/src/main/java/org/firstinspires/ftc/teamcode"
-opmodes=(Auto3 Auto4 Auto5 Auto6)
+opmodes=(Auto3 Auto4 Auto5 Auto6 Auto7)
 
 out="sim/out"
 rm -rf "$out"

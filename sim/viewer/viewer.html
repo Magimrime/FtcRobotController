@@ -96,6 +96,8 @@ button:focus-visible, select:focus-visible, input:focus-visible, .chip:focus-vis
 #events li.good .tx { color: var(--pass); font-weight: 500; }
 #events li.step .tx { font-weight: 600; }
 #events li.screen .tx { color: var(--muted); }
+#events li.pts .tx { color: var(--pass); font-weight: 700; }
+#events li.pts .tm { color: var(--pass); }
 
 .matches { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .mh { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -169,6 +171,7 @@ details summary { cursor: pointer; font-weight: 600; }
     <aside class="side">
       <div class="panel now">
         <div class="wide"><div class="label">Doing</div><div class="v step" id="nStep">-</div></div>
+        <div class="wide"><div class="label">Points so far</div><div class="v num" id="nPts">-</div></div>
         <div><div class="label">Our HIVE</div><div class="v" id="nHive">-</div></div>
         <div><div class="label">POLLEN held</div><div class="v num" id="nHeld">-</div></div>
         <div><div class="label">Flywheel</div><div class="v num" id="nRpm">-</div></div>
@@ -237,6 +240,45 @@ details summary { cursor: pointer; font-weight: 600; }
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
+  // Points as they are scored: 20 when our HIVE tips; LEAVE 3 and PARK 5 are judged on where the robot is at the end
+  // of AUTO, so they are shown when it stops for good (it doesn't move after that), or at 30 s if it is still busy.
+  // Adds the points to the "What happened" list once per run; r.pts drives the score and the "+20 TIP" tags on the field.
+  function addPoints(r) {
+    if (r.pts) return;
+    var blue = r.alliance === "blue", total = 0, tips = 0, pts = [], add = [], S = r.s, last = S.t[S.t.length - 1];
+    r.events.forEach(function (e) {
+      var m = /^OUR HIVE TIPPED: now our (near|far) CELL is up/.exec(e[1]);
+      if (!m) return;
+      var c = CELLS[m[1] === "far" ? (blue ? 3 : 1) : (blue ? 2 : 0)];  // the CELL that took the balls is the other one
+      total += 20; tips++;
+      pts.push({ t: e[0], v: 20, what: "TIP", x: c[0], y: c[1], stack: 0 });
+      add.push([e[0], "POINTS +20 HIVE TIP, total " + total]);
+    });
+    var te = Math.min(r.doneAt !== null && r.doneAt >= 0 ? r.doneAt : 30, last), p = pose(S, te, false), k = 0;
+    if (r.leave) {
+      total += 3; pts.push({ t: te, v: 3, what: "LEAVE", x: p.x, y: p.y, stack: k++ });
+      add.push([te, "POINTS +3 LEAVE (off the wall at the end of AUTO), total " + total]);
+    }
+    if (r.park) {
+      total += 5; pts.push({ t: te, v: 5, what: "PARK", x: p.x, y: p.y, stack: k++ });
+      add.push([te, "POINTS +5 PARK (in the LOADING ZONE at the end of AUTO), total " + total]);
+    }
+    add.push([Math.min(30, last), "FINAL SCORE " + total + " = " + tips + " TIP" + (tips === 1 ? "" : "S") + " x 20" + (r.leave ? " + LEAVE 3" : "") +
+      (r.park ? " + PARK 5" : "") + (total !== r.points ? "  (the sim counted " + r.points + ")" : "")]);
+    pts.forEach(function (q) { q.n = q.what === "TIP" ? 1 : k; });  // LEAVE and PARK come together: stack them
+    r.pts = pts;
+    r.events = r.events.concat(add).sort(function (a, b) { return a[0] - b[0]; });  // stable: each points line lands after its event
+  }
+  function pointsAt(r, time) {
+    var o = { score: 0, tips: 0, other: [], lastAt: -9 };
+    (r.pts || []).forEach(function (q) {
+      if (q.t > time + 1e-6) return;
+      o.score += q.v; o.lastAt = q.t;
+      if (q.what === "TIP") o.tips++; else o.other.push(q.what);
+    });
+    return o;
+  }
+
   function isMisses(r) { return r.name.indexOf("-misses-") >= 0; }
   function isStress(r) { return r.name.indexOf("-stress-") >= 0 || r.name.indexOf("-pick-") >= 0 || isMisses(r); }
 
@@ -254,6 +296,7 @@ details summary { cursor: pointer; font-weight: 600; }
     if (isStress(r)) return title(r).replace(/, seed \d+$/, "");
     var b = [r.opmode, r.alliance, r.start + " start", r.up + " up"];
     if (r.opmode === "Auto3") b.push(r.path + " path");
+    else if (r.pick && r.pick !== "camera") b.push("driver picks " + r.pick.toUpperCase());
     b.push(r.noise === "none" ? "no noise" : r.noise);
     return b.join(" ·");
   }
@@ -398,6 +441,29 @@ details summary { cursor: pointer; font-weight: 600; }
       var u = (t - b[0]) / (b[1] - b[0]);
       circle(g, X(lerp(b[2], b[4], u)), Y(lerp(b[3], b[5], u)), 1.4 * sc * (1 + 0.9 * Math.sin(Math.PI * u)), C.pollen, C.wall);
     });
+
+    // points: the score so far in the top corner, and a tag that rises where each point was scored
+    var po = pointsAt(r, t), fs = Math.max(12, 16 * W / 600);
+    g.textAlign = "right"; g.font = "700 " + fs + "px " + C["font-display"];
+    g.fillStyle = t - po.lastAt < 1 ? C.pass : C.ink;
+    g.fillText("SCORE " + po.score, X(144), Y(144) - pad * 0.3);
+    g.textAlign = "center";
+    (r.pts || []).forEach(function (q) {
+      var age = t - q.t;
+      if (age < 0 || age > 2.4) return;
+      var label = "+" + q.v + " " + q.what, f2 = fs + 3, h = f2 + 10;
+      g.font = "700 " + f2 + "px " + C["font-display"];
+      var w = g.measureText(label).width + 18;
+      var px = Math.max(w / 2 + 2, Math.min(W - w / 2 - 2, X(q.x)));
+      var base = Math.max(h / 2 + 2 + (q.n - 1) * (h + 4), Y(q.y) - 6 * sc - Math.min(age / 0.6, 1) * 8 * sc);
+      var py = base - q.stack * (h + 4);
+      g.globalAlpha = age < 1.8 ? 1 : (2.4 - age) / 0.6;
+      g.fillStyle = q.what === "TIP" ? C.pass : C.accent;
+      g.beginPath(); if (g.roundRect) g.roundRect(px - w / 2, py - h / 2, w, h, h / 2); else g.rect(px - w / 2, py - h / 2, w, h); g.fill();
+      g.fillStyle = q.what === "TIP" ? C.panel : "#1d1600";
+      g.fillText(label, px, py + f2 * 0.34);
+      g.globalAlpha = 1;
+    });
   }
 
   function line(g, x0, y0, x1, y1) { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
@@ -440,6 +506,9 @@ details summary { cursor: pointer; font-weight: 600; }
     $("clock").textContent = Math.max(0, t).toFixed(1);
     $("scrub").value = t;
     $("nStep").textContent = r.steps[S.step[i]] || "-";
+    var po = pointsAt(r, t), pe = $("nPts");
+    pe.textContent = po.score + (po.score ? "  (" + (po.tips ? [po.tips + " TIP" + (po.tips === 1 ? "" : "S")] : []).concat(po.other).join(" + ") + ")" : "");
+    pe.style.color = t - po.lastAt < 1 ? C.pass : "";
     $("nHive").textContent = (nearUp ? "near" : "far") + " CELL up";
     $("nHeld").textContent = S.held[i];
     $("nRpm").textContent = S.rpm[i] + " RPM";
@@ -502,7 +571,7 @@ details summary { cursor: pointer; font-weight: 600; }
     why.className = "why" + (r.pass ? " ok" : "");
     why.textContent = r.pass ? (r.notes.length ? "Notes: " + r.notes.join("; ") : "Clean run.") : "Failed: " + r.fail.join("; ");
     $("events").innerHTML = r.events.map(function (e, j) {
-      var tx = e[1], kind = /^!!|DOWN|CRASH|KILLED/.test(tx) ? "bad" : /TIPPED/.test(tx) ? "good" : /^STEP|^DOING/.test(tx) ? "step" : /^screen:/.test(tx) ? "screen" : "";
+      var tx = e[1], kind = /^POINTS|^FINAL SCORE/.test(tx) ? "pts" : /^!!|DOWN|CRASH|KILLED/.test(tx) ? "bad" : /TIPPED/.test(tx) ? "good" : /^STEP|^DOING/.test(tx) ? "step" : /^screen:/.test(tx) ? "screen" : "";
       return '<li tabindex="0" data-i="' + j + '" data-kind="' + kind + '"><span class="tm">' + e[0].toFixed(1) + '</span><span class="tx">' + esc(tx.replace(/^screen: /, "screen: ")) + "</span></li>";
     }).join("");
     var camRow = typeof r.frames === "number" ? "<tr><td>camera pictures / tag sightings</td><td>" + r.frames + " / " + (r.tagsFound || 0) + "</td></tr>" : "";
@@ -637,6 +706,7 @@ details summary { cursor: pointer; font-weight: 600; }
     var start = function () {
       runs = D.runs;
       if (!runs || !runs.length) { $("runTitle").textContent = "No matches in this file."; return; }
+      runs.forEach(addPoints);
       buildMatches(); wire();
       var k = runs.findIndex(function (r) { return r.name === decodeURIComponent(location.hash.slice(1)); });
       select(k >= 0 ? k : 0, k >= 0);

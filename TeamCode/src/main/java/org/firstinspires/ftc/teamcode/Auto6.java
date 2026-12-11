@@ -37,7 +37,7 @@ import java.util.Locale;
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 
 /*
- * Auto6 Limelight: Auto5 Webcam (the run-tested one) with three changes. Auto5 stays as it is.
+ * Auto6 Limelight: Auto5 Webcam (the run-tested one) with four changes. Auto5 stays as it is.
  *   1. THE CAMERA is the LIMELIGHT 3A again ("limelight" in the Robot Configuration), not the webcam.
  *   2. THE TURRET is OFF: "turretspinner" never turns. It is held still (brake) the whole time, so the
  *      launcher must point straight back, the way the camera looks. Center it by hand before INIT.
@@ -45,12 +45,35 @@ import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
  *      older configuration) works as before.
  *   3. THE PINPOINT ("pinpoint", the goBILDA odometry computer with two odometry pods) says where the
  *      robot is, instead of the four drive-wheel encoders. Its pods are free-rolling wheels that don't
- *      slip like mecanum rollers, and it has its own IMU. The wall presses, the GARDEN corner and the
- *      camera still correct it, as they corrected the wheels in Auto5.
+ *      slip like mecanum rollers, and it has its own IMU. The wall presses and the GARDEN corner
+ *      still correct it, as they corrected the wheels in Auto5.
  *      No "pinpoint" in the Robot Configuration, or it stops answering: the wheels + Control Hub IMU
  *      take over (Auto5's odometry), and the screen says so.
- * Everything else is Auto5's: the picks, the plan, the brain, the routes round the HIVE, the hit
- * checks, the tip check, the clock rule and the run log. The plan behind it is CAMERA_AUTO_PLAN.md.
+ *      Since 2026-12-09 (Jin) it is a pick in INIT, the CROSS (X) button, and the WHEEL ENCODERS are
+ *      what it starts with (PINPOINT_DEFAULT): the Pinpoint only positions the robot when picked.
+ *   4. ALIGNMENT IS BY THE IMU, NOT THE CAMERA (Jin, 2026-12-08: it kept realigning a robot that was
+ *      already lined up, at START and before the 2nd shot). The camera now only says WHICH CELL IS UP
+ *      and whether the HIVE tipped. It never turns, slides or moves the robot, and never changes where
+ *      the robot thinks it is or which way it points.
+ *        - The FIRST volley is shot from exactly where the drive team put the robot: no push into the
+ *          wall, no turn, no slide, no scan (TRUST_START). So put it down with its front FLAT on the
+ *          wall and the launcher pointing at the CELL.
+ *        - Every later volley is shot pressed flat on a wall, straight behind the CELL. The robot only
+ *          turns if the IMU heading says the launcher points more than AIM_CLOSE (4 deg) off the CELL.
+ *      Each of these is one switch below (CAMERA_AIMS, TRUST_START, SCAN_WHEN_NO_TAGS,
+ *      CAMERA_FIXES_HEADING, CAMERA_FIXES_X): turned the other way, it behaves as Auto5 again.
+ *   5. IT KEEPS AS FAR FROM EVERYTHING AS IT CAN (Jin, 2026-12-08: "avoid the flowers and the center",
+ *      "every wall has a flower", "don't drive on the side lanes, drive in between the side and middle
+ *      lanes"). Every route runs down the middle of the lanes between the walls and the HIVE frame
+ *      (see WHERE IT MAY DRIVE): 27 in. from our alliance wall, 30 in. from the near and the far wall.
+ *      It never slides along a wall. It goes to a wall only straight on, at a shooting spot or the
+ *      GARDEN corner, and it turns around in the lane corner by our alliance wall, the roomiest place.
+ *      Odometry keeps it on that route: every move is planned from where the robot really is, every
+ *      wall it presses puts its position AND its heading right again.
+ *   6. NO TAG, NO SHOT (Jin, 2026-12-08): it only shoots when the camera, just before the volley, sees
+ *      a tag of the CELL it is shooting at (SHOOT_NEEDS_TAG). The INIT screen says if it does.
+ * Everything else is Auto5's: the picks, the plan, the brain, the hit checks, the tip check, the
+ * clock rule and the run log. The plan behind it is CAMERA_AUTO_PLAN.md.
  *
  * BEFORE THE FIRST RUN
  *   a. Robot Configuration: "limelight" (Scan finds it as an Ethernet Device) and "pinpoint" (an I2C
@@ -72,12 +95,18 @@ import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
  *
  * BEFORE START (INIT), with either gamepad (REV gamepad symbols; an Xbox-style pad has B / Y / X there):
  *   CIRCLE / TRIANGLE  alliance: CIRCLE = RED, TRIANGLE = BLUE
- *   dpad down          start on the NEAR-WALL spot (red C1, blue D6): Auto3's start
- *   dpad up            start on the FAR-WALL spot  (red C6, blue D1)
- *   SQUARE             which CELL is up: CAMERA (the camera decides) -> NEAR -> FAR -> CAMERA ...
+ *   dpad up or down    start spot: on the AUDIENCE WALL (red C1, blue D1) <-> on the OPPOSITE WALL, the
+ *                      wall opposite the audience (red C6, blue D6). Either button flips it.
+ *   SQUARE             which CELL is up: CAMERA (the camera decides) -> the AUDIENCE-wall CELL -> the
+ *                      OPPOSITE-wall CELL -> CAMERA ...
+ * The screen and the log name spots and CELLs by their WALL, the same words for red and blue (Jin,
+ * 2026-12-09). Inside, the plan still works in "our side" terms: NEAR = the wall our GARDEN is on
+ * (red: the audience wall, blue: the opposite wall), FAR = the other one. The field is a half-turn
+ * copy for blue, so one set of routes serves both.
+ *   CROSS (X)          what says where the robot is: WHEEL ENCODERS (+ the Control Hub IMU) <-> PINPOINT
  * The screen shows the picks in big letters and draws the field the way the audience sees it,
  * with the robot, both HIVEs and the route it will drive. Check it against the real field.
- * Nothing pressed: RED, NEAR WALL, CAMERA.
+ * Nothing pressed: RED, AUDIENCE WALL (tile C1), CAMERA, WHEEL ENCODERS.
  *
  * THE ROBOT ALWAYS STARTS with its front (intake) pressed on the wall and its back (camera and
  * launcher) facing our HIVE.
@@ -101,7 +130,9 @@ import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
  *   did NOT tip           that CELL is still up: collect the GARDEN, back to this same spot, shoot it again
  *   tipped                the other CELL is up: GARDEN, cross round the HIVE, shoot the other CELL
  *   CELL behind is down   don't shoot it: cross to the other CELL (and back again at most once)
- * No answer (no pictures) = it does what the plan says (shoots, and assumes the volley tipped the HIVE).
+ *   no tag of that CELL   NO SHOT (SHOOT_NEEDS_TAG): cross to the other CELL once; none there either, or
+ *                         no pictures at all: nothing more is shot, it parks
+ * No answer to "did it tip?" = it assumes the volley tipped the HIVE (the plan).
  * CAMERA_DECIDES = false: the camera only reports on the screen and never changes the plan.
  * The camera never changes the plan on ONE look: "that CELL is down" and "it did NOT tip" are
  * looked at twice, and both looks must agree.
@@ -116,15 +147,19 @@ import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
  *     and the heading when both CELLs are seen well
  *   - then, if odometry says it is not straight in front of the CELL, it slides along the wall (realign)
  *   - the aim compares camera and odometry: they agree = camera, they don't = odometry
- *   - it turns around at X 56 and never drives past X 62, so even a turning robot stays off the midline
+ *   - pressed flat on a wall the heading is put right too (WALL_FIXES_HEADING), and before it first
+ *     drives off from the start spot it pushes into the start wall for half a second to sit flat
+ *   - it turns around in the lane corner by our alliance wall and never drives past X 62 (MAX_X), so
+ *     even a turning robot stays off the midline
  *
  * EVERY MOVE IS PLANNED FROM WHERE THE ROBOT REALLY IS (Auto5's, after its run 3):
- *   - it backs straight off the wall first, turns back to its heading if it got twisted, then plans the
- *     shortest way to the goal round the HIVE frame (HIVE_BOX), moved to where the camera saw our HIVE
- *   - next to the HIVE it drives at NEAR_POWER at most; sideways never slower than MIN_STRAFE_POWER
+ *   - it turns back to its heading if it got twisted, then plans the way to the goal that keeps it
+ *     furthest from the walls (their FLOWERS) and the HIVE frame (HIVE_BOX, moved to where the camera
+ *     saw our HIVE): straight off the wall, down the middle of the lanes, straight lines only
+ *   - with less than SLOW_NEAR in. of room it slows toward NEAR_POWER; sideways never slower than MIN_STRAFE_POWER
  *   - a HIT (a wheel stops, the robot twists, or it stops getting further): it backs off, marks the
  *     spot as blocked, and plans round it; turns on the spot only where there is room (TURN_ROOM)
- *   - only the last bit into a wall or the GARDEN corner is a straight push
+ *   - only the last bit, from the lane into a wall or the GARDEN corner, is a straight push
  *
  * RUN LOG: every run writes /sdcard/FIRST/data/auto6-log-N.csv on the Control Hub (see LOG), the same
  * columns as Auto5's plus where the Pinpoint says the robot is: the odometry position, target and
@@ -136,7 +171,7 @@ import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
  *
  * BLOCKS: goTo(x, y)  turnAt(x, y, heading)  pressWall(wall)  leaveWall(inches)  shootHere()  tipCheck()
  *         collectGarden()  cross()  finish()   The brain that picks the next block is decide().
- * The route arrays (TO_GARDEN, NEAR_TO_FAR ...) now only give the goals and draw the INIT map.
+ * The INIT map draws the routes the planner picks for the plan on the screen.
  */
 @Autonomous(name = "Auto6 Limelight", group = "Robot", preselectTeleOp = "TeleOp")
 public class Auto6 extends LinearOpMode {
@@ -145,7 +180,16 @@ public class Auto6 extends LinearOpMode {
 
     static final double ROBOT_HALF = 8.5;  // inches from the robot's middle to its front: middle of a robot pressed on a wall
     static final double ROBOT_SIDE = 8.5;  // inches from the robot's middle to its right side (guess: measure it)
-    static final double TURN_X = 56;  // turn around here: the turning robot's corners stay 4 in. off the midline
+    // The furthest toward the midline it may turn on the spot (now only the tag scan does, see
+    // scanForHive): the turning robot's corners (12 in. out) stay 6 in. off the midline. The turn-arounds
+    // of a crossing happen in the lane corners (LANE_X), far from the midline.
+    static final double TURN_X = 54;
+    static final double SHOT_X = 57;  // NEAR wall: the X it goes into the wall at (our CELLs are at 59: a 2 deg slant, no turn needed)
+    // FAR wall: 62, Auto3's spot. That wall's FLOWER is on the side of our alliance wall (see FLOWERS).
+    // Auto3, 2026-10-31: it "ends 2 in. left of the start line so it doesn't touch the FLOWER on that
+    // wall". At 57 the robot's side would be on that FLOWER. From 62 the far CELL is 3 deg off: inside
+    // AIM_CLOSE, no turn. It is also the far start spot, so both far volleys go from the same place.
+    static final double FAR_SHOT_X = 61;
     static final double MAX_X = 72 - ROBOT_HALF - 1.5;  // never drive the middle past this: the robot stays 1.5 in. off the midline
     // The three start spots: {X, Y, heading}. The robot is pressed on the wall, back to the HIVE.
     static final double[] NEAR_SPOT = {60, ROBOT_HALF, 270};        // red C1, blue D6 (Auto3's start)
@@ -154,56 +198,70 @@ public class Auto6 extends LinearOpMode {
     static final double FAR_CELL_X = 59;
     static final double[] NEAR_CELL_XY = {59, 62}, FAR_CELL_XY = {FAR_CELL_X, 82};
 
-    // THE ROUTES, as spots {X, Y} in inches. Each list is driven as ONE motion (see drivePath).
-    // A spot past a wall is on purpose: the wall stops the robot, and then its position is sure.
-    // A spot can have a third number: the power to ARRIVE there with, to slow down before a corner.
-    // Near-wall spot to the GARDEN corner (Auto3's TO_GARDEN): back off, right, in front of the corner, in.
-    static final double[][] TO_GARDEN = {{60, 29.5}, {30, 29.5}, {12, 18.5}, {4, -6.5}};
-    static final double[][] TO_GARDEN_FROM_MIDDLE = {{30, 29.5}, {12, 18.5}, {4, -6.5}};  // after crossing back
-    // The last line runs into the corner of our alliance wall and the near wall: pressed there, the robot
-    // knows its X AND its Y again (ROBOT_SIDE from the alliance wall, ROBOT_HALF from the near wall).
-    // BACK FROM THE GARDEN: the X (inches from our alliance wall) it drives back to along the near wall
-    // before it goes into the wall to shoot. Was 60 = the start spot, 51.5 in. from the GARDEN corner.
-    // Jin, 2026-11-24: after intaking it went back toward the middle too far. 52 = 8 in. (about 15%)
-    // less. It then shoots the near CELL at a slant: the aim turns about 8 deg (aimAt counts AIM_MAX
-    // from that slant, so a strafe that ends a few inches short still gets its aim turn).
-    static final double GARDEN_RETURN_X = 52;
-    // Home along the near wall (Auto3's HOME): 3 in. off the wall, along it, into it. Only drawn on the INIT map.
-    static final double[][] HOME = {{10, 11.5}, {GARDEN_RETURN_X, 11.5, 0.3}, {GARDEN_RETURN_X, 2.5}};  // 0.3: slow into the corner, don't overshoot toward the midline
-    // Near-wall spot to the far side, under the HIVE (Auto3's GREEN path). It stops 14.5 in. from the far
-    // wall, turns around, then drives into the far wall (FAR_PUSH). It turns at TURN_X, not 62: while
-    // turning, a corner of the robot sticks out up to 12 in. from its middle (8.5 x 1.41), and at 62
-    // that corner would cross the midline (G402).
-    static final double[][] NEAR_TO_FAR = {{60, 100.5}, {TURN_X, 129.5}};
-    // Into the far wall straight behind our far CELL (X 59), not at the start spot's 62: no big aim turn
-    // needed, and odometry errors can't push it toward the midline.
-    // Over to X 59 first, THEN straight into the wall: sliding sideways while pushing a wall makes the
-    // wheels slip, and odometry loses the X (the simulator showed up to 6 in.).
-    static final double[][] FAR_PUSH = {{FAR_CELL_X, 129.5}, {FAR_CELL_X, 144 - ROBOT_HALF + 3}};
-    // Far-wall spot back to the near side, under the HIVE, then turn and into the near wall.
-    static final double[][] FAR_TO_NEAR = {{62, 104}, {60, 40}, {TURN_X, 14.5}};
-    static final double[][] NEAR_PUSH = {{60, 14.5}, {60, ROBOT_HALF - 3}};  // over first, then straight in
-    // Far-wall spot back to the near side, stopping just past the HIVE to turn and go to the GARDEN.
-    static final double[][] FAR_TO_MIDDLE = {{62, 104}, {TURN_X, 36}};
+    // THE HIVE FRAME, {X1, Y1, X2, Y2}: the 49.46 x 38.95 in. frame in the middle of the field (Auto4's
+    // numbers; a GUESS: measure your HIVE). Run 6 (Jin: "the bot is always hitting the center
+    // structure"): the robot never drives UNDER the HIVE. The whole frame is one block it goes round.
+    static final double[] HIVE_BOX = {47.27, 52.53, 96.73, 91.47};
+
+    // WHERE IT MAY DRIVE (Jin, 2026-12-08: "every wall has a flower", "don't drive on the side lanes,
+    // drive in between the side and middle lanes", "a path that avoids obstacles the furthest").
+    // Every wall counts as WALL_KEEP in. thicker than it is: how far a FLOWER on it reaches into the
+    // field (a GUESS: measure one). The route runs down the MIDDLE of what is left between the walls
+    // and the HIVE frame, so it is as far from both as it can be:
+    //   LANE_X       along our alliance wall: 27 in. from it (11.6 in. free on each side of the robot)
+    //   LANE_NEAR_Y  between the near wall and the frame: 30 in. from the near wall (14 in. free)
+    //   LANE_FAR_Y   between the frame and the far wall: 30 in. from the far wall (14 in. free)
+    // It only goes nearer a wall where it has to touch one: straight into it at a shooting spot, and
+    // into the GARDEN corner. It never slides along a wall.
+    static final double WALL_KEEP = 7.0;
+    static final double LANE_X = (WALL_KEEP + HIVE_BOX[0]) / 2;
+    static final double LANE_NEAR_Y = (WALL_KEEP + HIVE_BOX[1]) / 2;
+    static final double LANE_FAR_Y = (HIVE_BOX[3] + 144 - WALL_KEEP) / 2;
+    // FLOWERS we know the place of, {X1, Y1, X2, Y2}. Only the far wall's matters (the robot presses
+    // that wall next to it): about 48 in. from our alliance wall, from Auto3's note above. NOT measured.
+    static final double[][] FLOWERS = {{44.5, 144 - WALL_KEEP, 51.5, 144}};
+
+    // THE GARDEN (Auto3's spots): in front of the corner, then one line into the corner of our alliance
+    // wall and the near wall (a spot past the walls on purpose: the walls stop the robot). Pressed
+    // there, it knows its X AND its Y again (ROBOT_SIDE from the alliance wall, ROBOT_HALF from the near wall).
+    static final double[] GARDEN_FRONT = {12, 18.5}, GARDEN_CORNER = {12, -6.5};  // straight at the wall from GARDEN_FRONT (was {4, -6.5}, a diagonal: see GARDEN_SLIDE)
+    // BACK FROM THE GARDEN: the X (inches from our alliance wall) it goes into the near wall at to
+    // shoot. First 60 = the start spot. Jin, 2026-11-24: it went back toward the middle too far, so 52;
+    // from 52 the near CELL (X 59) is 7 in. to the side, so before the 2nd volley it turned about
+    // 8 deg. Jin, 2026-12-08: no realigning before the 2nd shot. Now SHOT_X (57): straight behind the
+    // CELL, pressed flat on the wall, it shoots with NO turn. Set 52 again for the slanted shot with its turn.
+    static final double GARDEN_RETURN_X = SHOT_X;
     // Side-wall spot: off the wall, turn, then to the near-wall or far-wall spot round the HIVE frame.
     static final double[][] SIDE_OFF = {{20, 72}};
     static final double[][] SIDE_TO_NEAR = {{30, 40}, {60, 14.5}};
     static final double[][] SIDE_TO_FAR = {{30, 104}, {62, 129.5}};
-    // Parking: the LOADING ZONE is a GUESS (test T10). The robot only has to be partly in it and touch no wall.
-    static final double[] PARK_SPOT = {14, 131};
-    static final double[][] PARK_FROM_FAR = {{FAR_CELL_X, 131}, PARK_SPOT};                       // off the wall, along it
-    static final double[][] PARK_FROM_NEAR = {{60, 14}, {28, 26}, {28, 124}, PARK_SPOT};  // round the HIVE frame
+    // PARKING. The LOADING ZONE (Event Field Setup Guide, read 2026-12-08): against our alliance wall
+    // on tile A5 (blue: F2), 11 in. deep, the tile's whole width. In our numbers X 0 to 11, Y 96 to
+    // 120. (Until then it was guessed in the corner by the far wall, tile A6: there it would NOT have
+    // scored.) The robot only has to be partly in it and touch no wall: it stops in the far lane with
+    // its side 5.5 in. inside the zone and 5.5 in. off the wall.
+    static final double[] PARK_SPOT = {14, LANE_FAR_Y};
     static final double LEAVE_GAP = 4.5;  // LEAVE: back this far off the wall, so it touches nothing
 
     // THE CLOCK: estimated seconds for each block (from the plan, NOT measured: test T6).
     static final double AUTO_SECONDS = 30;
     static final double T_FIRST_SHOT = 5.6;    // flywheel up, look, aim, shoot 4, tip check
     static final double T_SHOT = 4.6;          // look, aim, shoot 4, tip check
-    static final double T_GARDEN = 6.5;        // near-wall spot -> GARDEN -> home
-    static final double T_CROSS = 6.0;         // under the HIVE, turn, into the other wall
-    static final double T_CROSS_GARDEN = 10.0; // far-wall spot -> under the HIVE -> GARDEN -> home
+    // Of that, the tip check alone (wait for the balls, look, look again). A volley only has to fit
+    // WITHOUT it: the TIP scores when the HIVE tips, and after the last volley of AUTO the answer
+    // changes nothing. So the last volley is shot when there are 4.1 s left, not 5.6, and its tip
+    // check is skipped if only backing off the wall still fits after it.
+    static final double T_TIP_CHECK = 1.5;
+    // The three drives below were 6.5, 6.0 and 15.0 (guesses; the simulator took 7.8, 9.6 and 15.6 for the
+    // old routes). Now the simulator's times for the routes down the lanes (2026-12-08). The real robot's
+    // times are in the run log: the "step" rows.
+    static final double T_GARDEN = 9.8;        // near-wall spot -> GARDEN -> back out to the lane -> into the near wall
+    static final double T_CROSS = 8.5;         // lane, turn around in its corner, the lane along our wall, into the other wall
+    // far-wall spot -> under the HIVE -> GARDEN -> home. Was 10: the simulator takes 15.5 s for it, so
+    // with 15 to 20 s left the robot set off, got home at 29.8 s with no time to shoot, and lost the PARK.
+    static final double T_CROSS_GARDEN = 15.2;
     static final double T_SIDE = 4.0;          // side-wall spot -> near-wall or far-wall spot
-    static final double T_PARK_FAR = 3.0, T_PARK_NEAR = 5.0, T_LEAVE = 0.5;
+    static final double T_PARK_FAR = 3.2, T_PARK_NEAR = 5.2, T_LEAVE = 0.5;
     static final double CLOCK_MARGIN = 0.5;    // seconds kept spare on top of every estimate
 
     // Shooting (as Auto3). The siphon can't count its turns: if it does too many or too few, change SECONDS_PER_TURN.
@@ -214,7 +272,40 @@ public class Auto6 extends LinearOpMode {
     // CAMERA_BACK, CAMERA_HEIGHT, CAMERA_PITCH and the AIM_ numbers mean the same as in Auto4 and Auto5.
     // The webcam sat where the Limelight sits, so they start the same; if it sits elsewhere, measure again.
     static final boolean CAMERA_DECIDES = true;  // false = the camera only reports, the robot follows the plan blind
-    static final boolean CAMERA_TURNS = true;    // false = it never turns onto the tags before a shot
+    // Jin, 2026-12-08: "if the bot can't see the april tag it is trying to score in, it shouldn't shoot".
+    // true = a volley is only shot when the look just before it shows at least one tag of the CELL
+    // straight behind. None (after a second look): NO SHOT; it crosses to the other CELL once and
+    // tries there; none there either, or no pictures from the camera at all: it shoots nothing more
+    // and parks. So with the Limelight unplugged or covered, Auto6 does not shoot at all.
+    // false = as before: without tags it shoots by the plan.
+    static final boolean SHOOT_NEEDS_TAG = true;
+    static final boolean CAMERA_TURNS = true;    // false = it never turns before a shot at all
+    // WHAT ALIGNS THE ROBOT (Jin, 2026-12-08: "use IMU for alignment"). false = the IMU: before a shot the
+    // heading from the Pinpoint / Control Hub IMU is compared with the heading that points the launcher at
+    // the CELL from where odometry says the robot is, and it only turns if that is more than AIM_CLOSE off.
+    // The camera then never turns the robot: it only says which CELL is up. true = Auto5's way (camera first).
+    static final boolean CAMERA_AIMS = false;
+    // Jin, 2026-12-08 at the robot: "it turns at the beginning" although the robot was lined up. true = the
+    // first volley is shot from exactly where the drive team put the robot: no push into the start wall,
+    // no turn to aim, no slide along the wall, no scan for tags, no camera fix of the position or the
+    // heading, until the robot has moved for the first time. (It still looks, to see which CELL is up.)
+    // So: put the robot down touching the wall and pointing where it should shoot. false = Auto5's way.
+    static final boolean TRUST_START = true;
+    // At that first look the camera also learns its own aim error (camTrim): the robot IS lined up, so
+    // whatever angle the camera sees the CELL at is the camera (how it is mounted), and every later aim
+    // takes it off. false = the camera's angle is taken as it is (only right with a measured camera).
+    static final boolean LEARN_CAMERA_TRIM = true;
+    // No tags at all from a shooting spot: true = back off the wall and turn 15 and 30 degrees each way
+    // looking for the HIVE (Auto5's). false = stay put and shoot straight, by the wall and odometry.
+    static final boolean SCAN_WHEN_NO_TAGS = false;
+    // true = a look that sees both our CELLs may also change the heading (HEADING_WEIGHT). false = the
+    // heading only comes from the Pinpoint / IMU: a camera that is mounted a few degrees off can't turn the robot.
+    static final boolean CAMERA_FIXES_HEADING = false;
+    // true = a look that sees a CELL well also moves the odometry X part of the way (FIX_WEIGHT), as in
+    // Auto5. false = the camera moves nothing: where the robot is comes from the Pinpoint / wheels and
+    // the walls alone. (Simulator, 296 matches: off scores the same with normal noise, a bit better with
+    // harsh noise.) The camera still tells how far along the field the HIVE stands (the legs to drive round).
+    static final boolean CAMERA_FIXES_X = false;
     static final String CAMERA_NAME = "limelight";  // its name in the Robot Configuration (as Auto3 and Auto4)
     static final int PIPE_TAGS = 1;             // the Limelight slot with the AprilTag pipeline (as Auto3 and Auto4)
     static final double TAG_SIZE_MM = 82.55;    // the black square of each HIVE tag: 3.25 in.
@@ -224,7 +315,10 @@ public class Auto6 extends LinearOpMode {
     static final double CAMERA_BACK = 8.0;     // inches behind the robot's middle (guess: test T1)
     static final double CAMERA_HEIGHT = 8.0;   // inches above the floor (guess: test T1), as in the old Auto4
     static final double CAMERA_PITCH = 15.0;   // degrees tilted up (guess: test T1)
-    static final double AIM_TRIM = 0.0, AIM_CLOSE = 2.5, AIM_MAX = 10, AIM_TURN_TIME = 1.5;
+    // AIM_CLOSE: aimed within this many degrees = lined up, no turn (5 deg = 4.7 in. at the CELL, inside it).
+    // Was 2.5 by the camera; Jin 2026-12-08: it kept turning when it was already lined up. 5, not 4: from
+    // the far wall's spot (FAR_SHOT_X) the CELL is 3.2 deg off on purpose, and 1 deg of IMU must not start a turn.
+    static final double AIM_TRIM = 0.0, AIM_CLOSE = 5, AIM_MAX = 12, AIM_TURN_TIME = 1.5;
     static final double FAR_CELL = 65;         // inches: the CELL straight behind is closer than this (ours ~53)
     // seconds: stand still, then look this long. The Limelight gives about 45 pictures a second, so 0.3 s
     // is a dozen of them (Auto5's webcam needed 0.4 s for about 8).
@@ -254,10 +348,10 @@ public class Auto6 extends LinearOpMode {
     static final double HEADING_WEIGHT = 0.5;  // how much of the camera's heading fix is believed
     static final double HEADING_MIN = 3;       // degrees: smaller = camera noise, the IMU is kept
     static final double HEADING_MAX = 8;       // degrees: a heading fix bigger than this is a bad look
-    static final double REALIGN_MIN = 2.5;     // inches: further than this from straight in front of the CELL = slide over first
+    static final double REALIGN_MIN = 6;       // inches: further than this from straight in front of the CELL = slide over first (was 2.5)
     static final double AIM_AGREE = 6;         // degrees: camera and odometry aims closer than this = use the camera
     // The HIVE tags are ids 30-45: 4 in a row under each CELL, the CELLS in this order (from the SDK's tag list).
-    static final String[] CELLS = {"RED SCORING", "RED AUDIENCE", "BLUE AUDIENCE", "BLUE SCORING"};
+    static final String[] CELLS = {"RED OPPOSITE", "RED AUDIENCE", "BLUE AUDIENCE", "BLUE OPPOSITE"};
     // Their middles on the field as the audience sees it (inches from the red wall, from the audience wall):
     // red's HIVE is NEAR_CELL_XY / FAR_CELL_XY, blue's the same turned half a turn. Only for flatTag.
     static final double[][] CELL_FIELD_XY = {{59, 82}, {59, 62}, {85, 62}, {85, 82}};
@@ -265,12 +359,15 @@ public class Auto6 extends LinearOpMode {
 
     // ================================================================ DRIVING (as Auto3)
     static final double DRIVE_POWER = 1.0;
+    static final DcMotorSimple.Direction LEFT_FEEDER = DcMotorSimple.Direction.REVERSE;   // keep EQUAL to TeleOp's
+    static final DcMotorSimple.Direction RIGHT_FEEDER = DcMotorSimple.Direction.FORWARD;
     static final double LINE_GAIN = 0.1, MAX_LINE_FIX = 0.5;
     static final double TWIST_GAIN = 0.02, MAX_TWIST_FIX = 0.3;
     static final double SLOW_ZONE = 24, MIN_POWER = 0.2;
     static final double SETTLE_TIME = 0.75;
     static final double WALL_SETTLE = 0.2;  // seconds on a wall before odometry is told where the wall is
     static final double START_PRESS_TIME = 0.6, START_PRESS_POWER = 0.3;  // at START: front into the wall this long, to sit square on it
+    static final double LEAVE_PRESS_TIME = 0.5;  // the same, just before it first drives off from the start spot (sitFlatBeforeLeaving)
     static final double TURN_CLOSE = 5, TURN_SETTLE = 1.0;
     static final double INCH_PER_TICK = Math.PI * 96 / 25.4 / 537.7;  // 96 mm wheels, 537.7 ticks/turn
     static final double TURN_RADIUS = (350 + 300) / 2.0 / 25.4;
@@ -282,24 +379,34 @@ public class Auto6 extends LinearOpMode {
     // Run 3: the robot hit a HIVE leg, and crawled sideways along the near wall at 30% power with two
     // wheels stopped. So every move now starts from where odometry says the robot REALLY is, plans its
     // own way round the HIVE legs (and anything it hit before), and watches itself while it drives.
-    // The HIVE legs on our side of the midline, {X, Y}: the corners of the 49.46 x 38.95 in. HIVE
-    // frame (Auto4's numbers). A GUESS: measure your HIVE and put its real legs here.
-    // Run 6 (Jin: "the bot is always hitting the center structure"): the robot no longer drives UNDER
-    // the HIVE at all. The whole HIVE frame, {X1, Y1, X2, Y2}, is one block it goes round.
-    static final double[] HIVE_BOX = {47.27, 52.53, 96.73, 91.47};
-    static final double[][] LEGS = {};  // single legs to keep clear of (none now: HIVE_BOX covers them)
-    static final double LEG_RADIUS = 1.0;   // inches
-    // inches kept between the robot's side and a leg. Jin, 2026-11-24: "avoid the leg at all costs, so the bot
-    // can move closer to the wall". The path round the HIVE now runs about 22 in. from our alliance wall (it was
-    // 34). Simulator, brutal noise (odometry up to 10 in. off): 5 in. touched a leg in 18 of 64 matches, 12 in. and
-    // more in none; 16 in. keeps 2.6-3.8 in. spare even then, and costs about 1 point on average (a longer way).
-    static final double CLEARANCE = 16.0;
+    // (The HIVE frame itself, HIVE_BOX, is with the field's numbers at the top.)
+    // HOW THE ROUTE IS PICKED (2026-12-08, replaces "the shortest way round a box 16 in. bigger than
+    // the frame", which ran along the edge of that box and along the walls). Every inch of a route
+    // costs more the less room the robot's body has there: room = inches to the HIVE frame, a FLOWER
+    // we know, a spot it hit, or a wall counted WALL_KEEP thicker. With KEEP_AWAY in. or
+    // more it costs 1; touching, 1 + KEEP_WEIGHT. The cheapest route therefore runs down the middle
+    // of the lanes (most room on both sides) and goes to a wall straight on, by the shortest way.
+    // Closer than HARD_ROOM to a real thing is as good as forbidden (it only does that to get away
+    // from one). Simulator: 5 in. touched a leg with odometry 10 in. off; the lanes keep 11 to 14.
+    static final double KEEP_AWAY = 20, KEEP_WEIGHT = 6;
+    static final double HARD_ROOM = 5, BLOCKED_COST = 40;
+    static final double GRID = 2;           // inches between the lines the route may run on
+    static final double CORNER_COST = 10;   // a corner costs as much as this many inches: few corners, no staircases
+    static final double LEG_RADIUS = 1.0;   // inches: a HIVE leg (for snapToLeg)
+    static final double BUMP_SIZE = 1;      // a spot it hit counts as a block this many inches each way
+    static final double WALL_ARRIVE = 0.35; // the power it runs into a wall with (it starts the push from the lane now)
+    static final double WALL_SHORT = 8;     // in.: stopped this far short of the wall = something is in the way, odometry is kept
+    // Pressed flat on a wall, the robot points exactly at it: the heading is put right there (the
+    // IMU was zeroed on the robot as the drive team placed it, maybe a little crooked). More than
+    // WALL_HEADING_MAX off = not flat on the wall (something under a corner?): the IMU is kept.
+    static final boolean WALL_FIXES_HEADING = true;
+    static final double WALL_HEADING_MAX = 6;
     // Where the camera really sees our CELLs moves the legs with them (up to HIVE_SHIFT_MAX in. along
     // the field). Run 3: the camera saw our CELL about 6 in. further from the near wall than assumed,
     // and the robot hit the far leg turning off too early. The legs then block the whole stretch from
     // where the code assumes them to where the camera saw them, so the robot keeps clear of both.
     static final double HIVE_SHIFT_MAX = 10;
-    static final double NEAR_POWER = 0.5, SLOW_NEAR = 8;  // at most this power next to a leg; full power from SLOW_NEAR in. away
+    static final double NEAR_POWER = 0.5, SLOW_NEAR = 8;  // at most this power with its body touching something; full power from SLOW_NEAR in. of room
     static final double MIN_STRAFE_POWER = 0.45;  // a sideways move slower than this stalls (run 3: two wheels stopped at 0.3)
     // A HIT while driving a planned move: a wheel with power stops turning while the others turn, the
     // robot twists more than HIT_TWIST degrees, or it stops getting further. Then it backs off BACK_OFF
@@ -334,6 +441,25 @@ public class Auto6 extends LinearOpMode {
     // THE GARDEN: it keeps pressing into the near wall (and a bit toward our alliance wall) with the
     // intake on for GARDEN_PRESS seconds, so it takes in every ball along the wall (Jin, after run 4).
     static final double GARDEN_PRESS = 1.2, PRESS_POWER = 0.3;
+    // INTO THE GARDEN CORNER, 2026-12-10 (run logs 18, 19): driving diagonally at the corner, the robot met the
+    // near wall 7 to 10 in. before the corner and stayed there, pushing (forward 0.3, sideways only 0.15: the
+    // wall's friction held it). It never reached the POLLEN by the alliance wall, and odometry was then set to
+    // "in the corner" all the same, 7 to 10 in. wrong for the rest of the run (no CELL tags found afterwards).
+    // Now: on the wall it SLIDES toward the alliance wall, a light push forward (GARDEN_HOLD) and a strong one
+    // sideways (GARDEN_SLIDE), until the Pinpoint's pods say it has stopped (under GARDEN_STILL_IN in. in
+    // GARDEN_STILL s) or GARDEN_SLIDE_MAX s are up. X is set to the corner only when it did stop, and, with
+    // the Pinpoint picked, only when odometry agrees within GARDEN_X_TRUST in. No pods: as before, but with
+    // the stronger sideways push.
+    static final double GARDEN_HOLD = 0.15, GARDEN_SLIDE = 0.5, GARDEN_SLIDE_MAX = 2.5;
+    // Logs 18 / 19 also show why it met the wall early: on that diagonal (0.9 forward, 0.3 right) this robot does
+    // not go right at all (the pods: 0.5 and 5.4 in. to its LEFT), while a near-pure strafe does 29 in/s at 0.73.
+    // So it now drives STRAIGHT at the wall (GARDEN_CORNER has GARDEN_FRONT's X) and all the sideways is the slide.
+    // "Stopped" = the pods' NET sideways move in a GARDEN_STILL window is under GARDEN_STILL_IN (stuck on the
+    // wall they still jiggled 0.6 to 3 in. a window in total, but net under 0.2 after 0.6 s), with at least
+    // GARDEN_STILL_READS Pinpoint readings in the window. Time up while still sliding: X = where the slide
+    // began minus what the pods slid, never beyond the wall.
+    static final double GARDEN_STILL = 0.3, GARDEN_STILL_IN = 0.3, GARDEN_X_TRUST = 6;
+    static final int GARDEN_STILL_READS = 5;
     // THE CAMERA MOVED (Auto5's run 4: after ramming the GARDEN corner the webcam pointed lower; the tags it
     // knew all looked ~9 in. higher, even blue's, and it took that as our CELL going down). The heights
     // of every tag seen from a shooting spot are remembered; if, from that spot again, the tags of
@@ -343,26 +469,58 @@ public class Auto6 extends LinearOpMode {
     // degrees, looking each time, to find the HIVE again before it decides or aims.
     static final double SCAN_STEP = 15, SCAN_MAX = 30;
     static final double HEADING_OFF = 4;    // degrees: further off its heading than this, it turns back before driving
-    static final RevHubOrientationOnRobot.LogoFacingDirection HUB_LOGO = RevHubOrientationOnRobot.LogoFacingDirection.UP;
-    static final RevHubOrientationOnRobot.UsbFacingDirection HUB_USB = RevHubOrientationOnRobot.UsbFacingDirection.FORWARD;
+    // HOW THE CONTROL HUB IS MOUNTED. Jin's photo of 2026-12-09: upright on the robot's LEFT side tower, the
+    // REV logo facing the robot's own left, the USB ports pointing UP. Until then this said UP / FORWARD (a
+    // hub lying flat), the tilt check below took the upright hub for a wrong mounting and switched the IMU
+    // off at START in every run (logs 1 to 17: the heading came from the wheels, or the Pinpoint's gyro).
+    static final RevHubOrientationOnRobot.LogoFacingDirection HUB_LOGO = RevHubOrientationOnRobot.LogoFacingDirection.LEFT;
+    static final RevHubOrientationOnRobot.UsbFacingDirection HUB_USB = RevHubOrientationOnRobot.UsbFacingDirection.UP;
     static final double HUB_EDGE = 70, IMU_STUCK = 100;
 
     // ================================================================ THE PINPOINT (goBILDA odometry computer)
     // Keep these five EQUAL to the same names in PinpointTest.java: measure and check them there first.
     static final String PINPOINT_NAME = "pinpoint";  // its name in the Robot Configuration
+    // WHAT SAYS WHERE THE ROBOT IS (Jin, 2026-12-09): a pick in INIT, the CROSS (X) button, switches between
+    //   WHEEL ENCODERS  the four drive-wheel encoders for the position + the Control Hub IMU for the heading
+    //                   (Auto5's odometry). The Pinpoint is still read and logged, but moves nothing.
+    //   PINPOINT        the Pinpoint's two pods and its own IMU; the wheels take over only if it fails.
+    // This is what Auto6 starts with when CROSS is not pressed: false = the wheel encoders.
+    static final boolean PINPOINT_DEFAULT = false;
     // Where the pods sit, measured from the middle of the robot, in mm (see PinpointTest).
     //   X_POD_OFFSET_MM: how far the FORWARD pod is to the side of the middle: to the robot's left +, right -.
     //   Y_POD_OFFSET_MM: how far the SIDEWAYS pod is in front of the middle: toward the intake +, the launcher -.
-    // NOT MEASURED YET: 0 means "right under the middle of the robot". Wrong offsets make every turn on
-    // the spot move the position a little (a circle the size of the error).
-    static final double X_POD_OFFSET_MM = 0.0;
-    static final double Y_POD_OFFSET_MM = 0.0;
+    // 0 means "right under the middle of the robot". Wrong offsets make every turn on the spot move the
+    // position a little (a circle the size of the error).
+    // ESTIMATED 2026-12-09 FROM A RUN LOG, NOT YET MEASURED WITH A TAPE OR A SPIN TEST: in auto6-log-14 the
+    // 180 deg turn on the spot moved the Pinpoint 13.4 in. with the offsets at 0 (the wheels 2.2 in.), and it
+    // was 21 in. off at the GARDEN corner. A fit of that turn (81 samples) gives the forward pod 79 mm (3.1 in.)
+    // to the LEFT of the middle and the sideways pod 176 mm (6.9 in.) BEHIND it; Jin's photo of the pods
+    // (both under the back rail, forward pod left of the Pinpoint box) agrees. With these the corner error
+    // falls to about 6 in. To measure them properly: turn the robot 5 full turns to its left by hand on the
+    // spot and read the Pods line in INIT before and after: X offset = -(change of X) / 625,
+    // Y offset = +(change of Y) / 625 (4-bar pods).
+    static final double X_POD_OFFSET_MM = 79.0;
+    static final double Y_POD_OFFSET_MM = -176.0;
     // 4-bar or swingarm pods (NOT CHECKED YET). The wrong kind makes every distance about 1.5 times too long
     // or too short; the "Pinpoint" line on the screen then shows pods / wheels far from 1.
     static final GoBildaPinpointDriver.GoBildaOdometryPods POD_KIND = GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD;
     // The X pod must count UP when the robot moves forward (intake first), the Y pod when it moves to its LEFT.
+    //
+    // MEASURED ON THE ROBOT, 2026-12-09 (Jin pushed it by hand, raw counts).
+    // 1. The two pods were plugged into each other's ports. Slid one tile to its right: the X port's count
+    //    fell by 12,304, the Y port's hardly moved. Pulled one tile back: the Y port's count rose by 11,437,
+    //    the X port's hardly moved. The Pinpoint took backing off the wall for a slide to the side, the
+    //    robot "corrected" sideways, and that was the "moves too far to one side" (run logs 8, 10, 11, 12).
+    //    12,304 counts a tile = 4-bar pods, as POD_KIND says.
+    // 2. Jin swapped the two cables at the Pinpoint (X port = the forward pod, Y port = the sideways pod)
+    //    and pushed again: one tile BACK (launcher end leading) the X port's raw count FELL by 12,201; one
+    //    tile to its LEFT the Y port's raw count FELL by 11,966. Each pod counts the other way round in
+    //    the other port. So with the cables as they are now: X is FORWARD (raw count up going forward),
+    //    Y is REVERSED (raw count down going left).
+    // Check after any re-plugging, in INIT on the Pods line: pushed forward one tile (intake end leading)
+    // X goes up by about 12,100, slid to its left one tile Y goes up by about 12,100.
     static final GoBildaPinpointDriver.EncoderDirection X_POD_DIRECTION = GoBildaPinpointDriver.EncoderDirection.FORWARD;
-    static final GoBildaPinpointDriver.EncoderDirection Y_POD_DIRECTION = GoBildaPinpointDriver.EncoderDirection.FORWARD;
+    static final GoBildaPinpointDriver.EncoderDirection Y_POD_DIRECTION = GoBildaPinpointDriver.EncoderDirection.REVERSED;
     // CHECKS WHILE DRIVING (each is reported on the screen and in the log). The robot drives on the wheels
     // + IMU instead, for the rest of the run, if a pod counts the WRONG WAY (after POD_CHECK in. of the
     // wheels moving that way, the pod mostly went the other way) or hardly at all (under POD_DEAD of what
@@ -378,13 +536,24 @@ public class Auto6 extends LinearOpMode {
     // While it turns on the spot, the robot's middle stays put, but with wrong pod offsets the Pinpoint
     // thinks it moved: a circle the size of the error (simulator: 3.5 and 4.7 in. off gave 12 in. of error).
     // true = during turns on the spot the position comes from the wheels (they hardly move it in a turn),
-    // the heading still from the Pinpoint. Set it false once X_POD_OFFSET_MM / Y_POD_OFFSET_MM are measured.
+    // the heading still from the Pinpoint. Set it false once X_POD_OFFSET_MM / Y_POD_OFFSET_MM are measured
+    // (they are a log estimate so far, see there).
     static final boolean TURN_POSITION_FROM_WHEELS = true;
     // Pushing into a wall on purpose, the pods stop the moment the robot is on it (the wheels slip on and keep
     // counting, so Auto5 pushed till odometry got 3 in. "past" the wall or 0.6 s without progress). Within
     // WALL_NEAR in. of the end of the push, WALL_STALL s without progress = on the wall: done (saves ~0.4 s a push).
     static final double WALL_NEAR = 8, WALL_STALL = 0.2;
-    static final double HUB_IMU_EVERY = 0.1;  // s: with the Pinpoint in use, the Control Hub IMU is only read this often (a spare)
+    static final double HUB_IMU_EVERY = 0.1;  // s: with the Pinpoint's own heading in use, the Control Hub IMU is only read this often (a spare)
+    // WITH THE PINPOINT PICKED, WHICH HEADING? true = the Control Hub IMU says which way the robot points and
+    // the Pinpoint's two pods say how far it rolled (forward and sideways); the Pinpoint's own gyro is the
+    // spare. false = the Pinpoint's own heading (the Control Hub IMU the spare), as before 2026-12-09.
+    // Why true: in the run logs of 2026-12-09 (auto6-log-14, 15, driven on the wheels, the Pinpoint logged
+    // alongside) the Pinpoint's heading counted the half turn 2 % too long (182.1 deg against the hub's 178.6),
+    // jumped 10.8 deg at the hard stop after the long drive and stayed there, and read 266.2 flat in the
+    // GARDEN corner (truth 270, hub IMU 269.8). Its position follows its heading, so it ended 6 in. off; the
+    // same pod moves turned by the hub IMU's heading landed 1.7 in. from the corner after 250 in. of driving
+    // (the wheels: 7.6 in. off).
+    static final boolean PINPOINT_HEADING_FROM_HUB = true;
 
     // ================================================================ THE TURRET: OFF
     // "turretspinner" turns the turret on the turret test OpModes. Auto6 never turns it: it is held still
@@ -396,13 +565,42 @@ public class Auto6 extends LinearOpMode {
 
     static final int NEAR = 0, FAR = 1, SIDE = 2;                    // start spots / where the robot is
     static final int UP_NEAR = 0, UP_FAR = 1, UP_UNKNOWN = 2;        // which CELL is up
-    static final int PICK_CAMERA = 0, PICK_NEAR = 1, PICK_FAR = 2;   // the SQUARE pick
-    static final String[] SPOT_NAMES = {"NEAR-WALL SPOT", "FAR-WALL SPOT", "SIDE-WALL SPOT"};
-    static final String[] UP_NAMES = {"NEAR CELL UP", "FAR CELL UP", "CAN'T TELL"};
+    static final int PICK_CAMERA = 0, PICK_NEAR = 1, PICK_FAR = 2;   // the SQUARE pick, in "our side" terms
 
     boolean blue = false;
-    int startSpot = NEAR;
-    int upPick = PICK_CAMERA;
+    // The drivers pick by WALL, the same words for red and blue: the AUDIENCE wall or the wall OPPOSITE
+    // the audience. readPicks turns that into the plan's "our side" terms for the alliance picked:
+    // NEAR = the wall our GARDEN is on = red's audience wall, blue's opposite wall.
+    boolean startAtAudience = true;  // the dpad pick
+    int squarePick = 0;              // the SQUARE pick: 0 = CAMERA, 1 = the AUDIENCE-wall CELL is up, 2 = the OPPOSITE-wall CELL
+    int startSpot = NEAR;            // = startAtAudience, for this alliance
+    int upPick = PICK_CAMERA;        // = squarePick, for this alliance
+
+    /** The word on the screen for a NEAR / FAR spot or CELL: the wall it is on, the same for red and blue. */
+    static String wallWord(boolean blue, int nearOrFar) {
+        return (nearOrFar == NEAR) != blue ? "AUDIENCE" : "OPPOSITE";
+    }
+
+    String wallWord(int nearOrFar) {
+        return wallWord(blue, nearOrFar);
+    }
+
+    String spotName(int spot) {
+        return spot == SIDE ? "SIDE-WALL SPOT" : wallWord(spot) + " WALL";
+    }
+
+    String upName(int up) {
+        return up == UP_UNKNOWN ? "CAN'T TELL" : wallWord(up) + " CELL UP";
+    }
+
+    String pickName() {
+        return squarePick == 1 ? "AUDIENCE" : squarePick == 2 ? "OPPOSITE" : "CAMERA";
+    }
+
+    /** A plan word for the screen: "shoot near" -> "shoot AUDIENCE" (red) or "shoot OPPOSITE" (blue). */
+    String planWord(String word) {
+        return word.replace("near", wallWord(NEAR)).replace("far", wallWord(FAR));
+    }
 
     int spot;           // where the robot is now: NEAR, FAR or SIDE
     int held;           // POLLEN in the robot (it can't sense them: 4 at START, 0 after a volley, 4 after the GARDEN)
@@ -412,6 +610,19 @@ public class Auto6 extends LinearOpMode {
     String upFrom = ""; // why it thinks so, for the screen
     boolean crossedSinceShot;
     boolean crossedBack;  // already crossed back once because the CELL on that side was down
+    boolean unseenOnce;   // SHOOT_NEEDS_TAG: one spot already gave no tag of its CELL (the next one ends the shooting)
+    boolean stopShooting; // SHOOT_NEEDS_TAG: the camera can't see a CELL to shoot at: nothing more is shot, it parks
+    int initCellTags = -1;  // INIT: tags of the CELL straight behind in the last half second (-1: no camera answer yet)
+    List<PlanStep> shownPlan;  // INIT: the plan drawn on the screen, planned once per pick
+    int shownPlanKey = -1;
+
+    // INIT: a marker (@) drives the planned route on the map, again and again, so the drivers see the
+    // order of the moves and not only the lines (Jin, 2026-12-09). The step it is in stands in
+    // [brackets] on the PLAN line. PREVIEW_SPEED 3 = three times as fast as the plan's own times.
+    static final boolean PREVIEW_ROUTE = true;
+    static final double PREVIEW_SPEED = 3.0;
+    static final double PREVIEW_PAUSE = 1.5;  // seconds it waits at the end before it starts again
+    final ElapsedTime previewClock = new ElapsedTime();
     final double[][] spotTagUp = new double[3][16];  // per spot (NEAR, FAR, SIDE), how high each tag looked from there first
     {
         for (double[] a : spotTagUp) {
@@ -433,8 +644,10 @@ public class Auto6 extends LinearOpMode {
     // take that for a tip; so it goes back there first, and looks again there before believing "gone".
     final double[][] refPose = new double[3][];
     double[] lastLookPose = null;      // where the robot stood for the last look
-    static final double REF_OK = 1.0, REF_TURN_OK = 2.0;  // in. / deg from refPose that count as "there"
+    static final double REF_OK = 4.0, REF_TURN_OK = 6.0;  // in. / deg from refPose that count as "there" (were 1 and 2)
     int tips;           // volleys the tip check said (or assumed) tipped the HIVE
+    boolean asPlaced = true;  // nothing has moved the robot yet: it is where the drive team put it (TRUST_START)
+    double camTrim;           // degrees the camera saw the CELL off while the robot was lined up at START (LEARN_CAMERA_TRIM)
     String doing = "";
     final List<String> stepsDone = new ArrayList<>();
     final ElapsedTime match = new ElapsedTime();
@@ -473,10 +686,15 @@ public class Auto6 extends LinearOpMode {
     // our heading and its heading). So a wall press or a camera fix only changes posX / posY / heading
     // here, and nothing is ever written to the Pinpoint while the robot drives.
     GoBildaPinpointDriver pinpoint;  // null: no "pinpoint" in the configuration: wheels + IMU, as Auto5
+    boolean usePinpoint = pinpointFirst();  // the CROSS pick: true = the Pinpoint says where the robot is, false = the wheel encoders
     boolean pinpointOff;     // given up on for the rest of the run (a pod counts the wrong way or not at all)
     boolean usingPinpoint;   // this loop's move came from the Pinpoint (false: from the wheels)
     boolean pinSynced;       // pinX / pinY / pinH hold a good reading to measure the next move from
     double pinX, pinY, pinH, pinTurn;  // its last good reading (inches, inches, degrees); our heading = pinH + pinTurn
+    double podStepF, podStepL;  // what the pods rolled this loop, forward and to the robot's left (inches); 0 0 with no reading
+    boolean podSeen;         // this loop had a Pinpoint reading to take podStepF / podStepL from
+    double pinHBefore;       // its heading one good reading earlier (the pods' move is turned back by the middle of the two)
+    boolean hubHeads;        // this loop's heading came from the Control Hub IMU although the Pinpoint is in use
     String pinStatus = "not configured", pinNote = "";
     int pinSkipped;          // readings skipped (not READY, or a jump no robot can drive)
     final ElapsedTime pinTimer = new ElapsedTime();
@@ -528,8 +746,8 @@ public class Auto6 extends LinearOpMode {
         match.reset();
         openLog();
         logRow("init", String.format("%s; %s %s; up pick %s; camera says %s; camera check: %s; up: %s; limelight: %s; setup: %s;"
-                        + " odometry: %s; turret: %s", blue ? "BLUE" : "RED", SPOT_NAMES[startSpot], tile(blue, startSpot),
-                upPick == PICK_NEAR ? "NEAR" : upPick == PICK_FAR ? "FAR" : "CAMERA", UP_NAMES[cameraUp],
+                        + " odometry: %s; turret: %s", blue ? "BLUE" : "RED", spotName(startSpot), tile(blue, startSpot),
+                pickName(), upName(cameraUp),
                 limelight == null ? cameraNote : initCheck, upNote, limelight == null ? "none" : cameraLine(), cameraSetup,
                 odometryLine(), turretNote));
         try {
@@ -552,6 +770,7 @@ public class Auto6 extends LinearOpMode {
         held = 4;
         gardenUsed = false;
         crossedSinceShot = false;
+        unseenOnce = stopShooting = false;
         tips = 0;
         upBelief = startUp();
         upFrom = upPick != PICK_CAMERA ? "driver's SQUARE pick"
@@ -559,8 +778,8 @@ public class Auto6 extends LinearOpMode {
 
         // ------------------------------------------------------------ THE PLAN: decide, do, repeat
         while (opModeIsActive()) {
-            Act next = decide(spot, held, gardenUsed, upBelief, timeLeft(), match.seconds() < 1, crossedSinceShot, !crossedBack);
-            if (next == Act.FINISH) {
+            Act next = decide(spot, held, gardenUsed, upBelief, timeLeft(), match.seconds() < 1, crossedSinceShot, !crossedBack, staysHere());
+            if (next == Act.FINISH || stopShooting) {
                 break;
             }
             switch (next) {
@@ -609,6 +828,16 @@ public class Auto6 extends LinearOpMode {
      */
     static Act decide(int spot, int held, boolean gardenUsed, int up, double timeLeft, boolean firstShot,
                       boolean crossedSinceShot, boolean mayCrossBack) {
+        return decide(spot, held, gardenUsed, up, timeLeft, firstShot, crossedSinceShot, mayCrossBack, false);
+    }
+
+    /**
+     * stay true (Auto7, Jin 2026-12-10: "no need to go the other end to shoot"): it never drives to
+     * the other wall to shoot. So no crossing with POLLEN on board, and no GARDEN trip unless the
+     * CELL it would shoot afterwards is the one at the GARDEN's wall, where that trip ends.
+     */
+    static Act decide(int spot, int held, boolean gardenUsed, int up, double timeLeft, boolean firstShot,
+                      boolean crossedSinceShot, boolean mayCrossBack, boolean stay) {
         if (up == UP_UNKNOWN) {
             up = UP_NEAR;  // the normal setup
         }
@@ -618,17 +847,17 @@ public class Auto6 extends LinearOpMode {
         int behind = spot == NEAR ? UP_NEAR : UP_FAR;  // the CELL straight behind the robot
         if (held > 0) {
             if (up == behind) {
-                return fits(timeLeft, firstShot ? T_FIRST_SHOT : T_SHOT) ? Act.SHOOT : Act.FINISH;
+                return fits(timeLeft, (firstShot ? T_FIRST_SHOT : T_SHOT) - T_TIP_CHECK) ? Act.SHOOT : Act.FINISH;
             }
-            if (crossedSinceShot && !mayCrossBack) {
+            if (stay || (crossedSinceShot && !mayCrossBack)) {
                 return Act.FINISH;
             }
-            return fits(timeLeft, T_CROSS + T_SHOT) ? Act.CROSS : Act.FINISH;
+            return fits(timeLeft, T_CROSS + T_SHOT - T_TIP_CHECK) ? Act.CROSS : Act.FINISH;
         }
-        if (gardenUsed) {
+        if (gardenUsed || (stay && up != UP_NEAR)) {
             return Act.FINISH;
         }
-        return fits(timeLeft, (spot == NEAR ? T_GARDEN : T_CROSS_GARDEN) + T_SHOT) ? Act.GARDEN : Act.FINISH;
+        return fits(timeLeft, (spot == NEAR ? T_GARDEN : T_CROSS_GARDEN) + T_SHOT - T_TIP_CHECK) ? Act.GARDEN : Act.FINISH;
     }
 
     /** The clock rule: this many seconds, plus backing off the wall, plus a margin, still fit. */
@@ -645,8 +874,38 @@ public class Auto6 extends LinearOpMode {
         return AUTO_SECONDS - match.seconds();
     }
 
+    /**
+     * Auto7 ("Auto7 No Camera", Jin 2026-12-10) is this same OpMode with these two answers changed:
+     * it never asks for the Limelight (so no look, no "no tag no shot", no tip check), and it takes
+     * the HIVE as NOT tipped after every volley: the CELL it shot at stays the one that is up, so it
+     * collects the GARDEN and shoots the same CELL again whenever that fits in the time.
+     */
+    protected boolean noCamera() {
+        return false;
+    }
+
+    /** The name on the screens' title line. */
+    protected String title() {
+        return "AUTO6 LIMELIGHT";
+    }
+
+    /** What CROSS shows before anyone presses it. Auto7: the Pinpoint. */
+    protected boolean pinpointFirst() {
+        return PINPOINT_DEFAULT;
+    }
+
+    /**
+     * True: it shoots only the CELL at the wall it starts on and never goes to the other wall to
+     * shoot; that CELL is taken as the one that is up, whatever SQUARE says. Nobody uses it now
+     * (Auto7 had it for a few minutes on 2026-12-10, then Jin took it back).
+     */
+    protected boolean staysHere() {
+        return false;
+    }
+
     /** Which CELL it assumes is up at START: the driver's SQUARE pick, else the camera's, else the normal setup. */
     int startUp() {
+        if (staysHere() && startSpot != SIDE) return startSpot == NEAR ? UP_NEAR : UP_FAR;
         if (upPick == PICK_NEAR) return UP_NEAR;
         if (upPick == PICK_FAR) return UP_FAR;
         if (CAMERA_DECIDES && cameraUp != UP_UNKNOWN) return cameraUp;
@@ -667,13 +926,22 @@ public class Auto6 extends LinearOpMode {
 
     /** The whole plan for these picks, pretending every volley tips the HIVE and every step takes its T_ time. */
     static List<PlanStep> planFor(int start, int up) {
+        return planFor(start, up, true);
+    }
+
+    /** tips false (Auto7): the plan with the HIVE never tipping, the same CELL up all the way. */
+    static List<PlanStep> planFor(int start, int up, boolean tips) {
+        return planFor(start, up, tips, false);
+    }
+
+    static List<PlanStep> planFor(int start, int up, boolean tips, boolean stay) {
         List<PlanStep> plan = new ArrayList<>();
         int spot = start, held = 4;
         boolean garden = false, crossed = false;
         double t = 0;
         if (up == UP_UNKNOWN) up = UP_NEAR;
         for (int i = 0; i < 12; i++) {
-            Act a = decide(spot, held, garden, up, AUTO_SECONDS - t, t < 1, crossed, false);
+            Act a = decide(spot, held, garden, up, AUTO_SECONDS - t, t < 1, crossed, false, stay);
             PlanStep s;
             if (a == Act.FINISH) break;
             if (a == Act.TO_NEAR_SPOT || a == Act.TO_FAR_SPOT) {
@@ -685,16 +953,19 @@ public class Auto6 extends LinearOpMode {
                 s = new PlanStep(spot == NEAR ? "shoot near" : "shoot far", t < 1 ? T_FIRST_SHOT : T_SHOT);
                 held = 0;
                 crossed = false;
-                up = up == UP_NEAR ? UP_FAR : UP_NEAR;  // pretend it tipped
+                if (tips) {
+                    up = up == UP_NEAR ? UP_FAR : UP_NEAR;  // pretend it tipped
+                }
             } else if (a == Act.CROSS) {
-                s = spot == NEAR ? new PlanStep("cross", T_CROSS, prepend(NEAR_SPOT, NEAR_TO_FAR))
-                        : new PlanStep("cross", T_CROSS, prepend(FAR_SPOT, FAR_TO_NEAR));
+                s = spot == NEAR ? new PlanStep("cross", T_CROSS, route(NEAR_SPOT, NEAR_CORNER, FAR_STAGE, FAR_SPOT))
+                        : new PlanStep("cross", T_CROSS, route(FAR_SPOT, FAR_CORNER, NEAR_STAGE, NEAR_WALL));
                 spot = spot == NEAR ? FAR : NEAR;
                 crossed = true;
             } else {  // GARDEN
-                s = spot == NEAR ? new PlanStep("GARDEN", T_GARDEN, prepend(NEAR_SPOT, TO_GARDEN), HOME)
-                        : new PlanStep("cross + GARDEN", T_CROSS_GARDEN, prepend(FAR_SPOT, FAR_TO_MIDDLE),
-                                prepend(FAR_TO_MIDDLE[1], TO_GARDEN_FROM_MIDDLE), HOME);
+                double[][] in = {GARDEN_FRONT, {ROBOT_SIDE, ROBOT_HALF}};
+                double[][] home = route(new double[] {ROBOT_SIDE, ROBOT_HALF + LEAVE_WALL}, GARDEN_STAGE, GARDEN_WALL);
+                s = spot == NEAR ? new PlanStep("GARDEN", T_GARDEN, route(NEAR_SPOT, GARDEN_FRONT), in, home)
+                        : new PlanStep("cross + GARDEN", T_CROSS_GARDEN, route(FAR_SPOT, FAR_CORNER, GARDEN_FRONT), in, home);
                 spot = NEAR;
                 held = 4;
                 garden = true;
@@ -703,12 +974,35 @@ public class Auto6 extends LinearOpMode {
             t += s.seconds;
         }
         if (parkFits(spot, AUTO_SECONDS - t)) {
-            plan.add(spot == FAR ? new PlanStep("park", T_PARK_FAR, prepend(FAR_SPOT, PARK_FROM_FAR))
-                    : new PlanStep("park", T_PARK_NEAR, prepend(NEAR_SPOT, PARK_FROM_NEAR)));
+            plan.add(spot == FAR ? new PlanStep("park", T_PARK_FAR, route(FAR_SPOT, PARK_SPOT))
+                    : new PlanStep("park", T_PARK_NEAR, route(NEAR_SPOT, PARK_SPOT)));
         } else {
             plan.add(new PlanStep("LEAVE", T_LEAVE));
         }
         return plan;
+    }
+
+    // The stops of the blocks below, for the drawing: the lane corners it turns around in, the spots in
+    // the lanes it goes into a wall from, and where it is then.
+    static final double[] NEAR_CORNER = {LANE_X, LANE_NEAR_Y}, FAR_CORNER = {LANE_X, LANE_FAR_Y};
+    static final double[] NEAR_STAGE = {SHOT_X, LANE_NEAR_Y}, NEAR_WALL = {SHOT_X, ROBOT_HALF};
+    static final double[] FAR_STAGE = {FAR_SHOT_X, LANE_FAR_Y};
+    static final double[] GARDEN_STAGE = {GARDEN_RETURN_X, LANE_NEAR_Y}, GARDEN_WALL = {GARDEN_RETURN_X, ROBOT_HALF};
+    static final List<double[]> NO_BUMPS = new ArrayList<>();
+
+    /** The route the planner picks through these stops, one after the other, as one line to draw. */
+    static double[][] route(double[]... stops) {
+        List<double[]> all = new ArrayList<>();
+        all.add(stops[0]);
+        for (int i = 1; i < stops.length; i++) {
+            List<double[]> way = planWay(stops[i - 1][0], stops[i - 1][1], stops[i][0], stops[i][1], 0, NO_BUMPS);
+            if (way == null) {
+                all.add(stops[i]);
+            } else {
+                all.addAll(way);
+            }
+        }
+        return all.toArray(new double[0][]);
     }
 
     static double[][] prepend(double[] first, double[][] rest) {
@@ -722,48 +1016,108 @@ public class Auto6 extends LinearOpMode {
 
     /** Side-wall spot to the near-wall or far-wall spot: off the wall, turn, round the HIVE frame, into the wall. */
     void fromSide(int to) {
-        step(to == FAR ? "to the far-wall spot" : "to the near-wall spot");
+        step("to the " + spotName(to) + " spot");
         leaveWall(LEAVE_WALL);
         turnAt(SIDE_OFF[0][0], SIDE_OFF[0][1], to == FAR ? 90 : 270);
         pressWall(to);
         spot = to;
     }
 
-    /** Under the HIVE to the other spot, planned round the legs, turn around where there is room, into the wall. */
+    /**
+     * Round the HIVE to the other spot, down the middle of the lanes: off the wall into the lane, turn
+     * around in the lane's corner by our alliance wall (the roomiest place, far from the midline), up
+     * the lane along our wall, across, and straight into the other wall.
+     */
     void cross() {
-        step("cross under the HIVE");
-        leaveWall(LEAVE_WALL);
+        step("cross round the HIVE");
+        sitFlatBeforeLeaving();
         if (spot == NEAR) {
-            turnAt(TURN_X, NEAR_TO_FAR[1][1], 90);
+            turnAt(NEAR_CORNER[0], NEAR_CORNER[1], 90);
             pressWall(FAR);
             spot = FAR;
         } else {
-            turnAt(TURN_X, FAR_TO_NEAR[2][1], 270);
+            turnAt(FAR_CORNER[0], FAR_CORNER[1], 270);
             pressWall(NEAR);
             spot = NEAR;
         }
     }
 
     /**
-     * Front into the near or far wall straight behind the CELL: a planned move to just in front of
+     * Front into the near or far wall at its shooting spot: a planned move to the lane in front of
      * that wall, then straight into it. Pressed on it, the robot's Y is sure again.
      */
     void pressWall(int which) {
-        pressWall(which, (which == FAR ? FAR_PUSH : NEAR_PUSH)[0][0]);
+        pressWall(which, which == FAR ? FAR_SHOT_X : SHOT_X);
     }
 
-    /** As pressWall(which), but lined up at X x instead of straight behind the CELL (back from the GARDEN). */
+    /**
+     * As pressWall(which), at X x. It leaves the lane only here, straight at the wall, never along it,
+     * and slows to WALL_ARRIVE before it touches.
+     */
     void pressWall(int which, double x) {
-        double stageY = (which == FAR ? FAR_PUSH : NEAR_PUSH)[0][1];
-        double into = (which == FAR ? FAR_PUSH : NEAR_PUSH)[1][1];
+        double wallY = which == FAR ? 144 - ROBOT_HALF : ROBOT_HALF;
         wallX = x;
-        goTo(x, stageY);
-        planX = posX;
-        planY = posY;
-        drivePath(new double[][] {{posX, into}}, true);  // straight in from where it really is
+        // Down the lanes to straight in front of the spot, then on into the wall in the same motion.
+        goTo(x, which == FAR ? LANE_FAR_Y : LANE_NEAR_Y, new double[] {x, wallY + (which == FAR ? 3 : -3), WALL_ARRIVE});
         settleOnWall();
-        posY = planY = which == FAR ? 144 - ROBOT_HALF : ROBOT_HALF;
+        if (Math.abs(posY - wallY) > WALL_SHORT) {
+            // Stopped well short of where the wall is: something is between the robot and the wall.
+            note(String.format(Locale.US, "  stopped %.0f in. short of the wall (a FLOWER? a robot?): odometry kept as it is",
+                    Math.abs(posY - wallY)));
+            return;
+        }
+        posY = planY = wallY;
         pinErrY = 0;  // Y is sure now, whatever moved it before
+        squareHeading(which == FAR ? 90 : 270);
+    }
+
+    /**
+     * About to drive off from where the drive team placed it (nothing has moved it yet): half a
+     * second of pushing into the start wall first, so it sits flat on it, and the heading it steers
+     * by for the whole trip is true. Placed 3 deg crooked it would be 5 in. off to one side after
+     * crossing the field: into the FLOWER or over the midline at the far wall. This is never done
+     * before a volley from the start spot (TRUST_START), only when it leaves.
+     */
+    void sitFlatBeforeLeaving() {
+        if (!TRUST_START || !asPlaced || spot == SIDE) {
+            return;
+        }
+        ElapsedTime timer = new ElapsedTime();
+        pressing = true;
+        while (opModeIsActive() && timer.seconds() < LEAVE_PRESS_TIME) {
+            updateOdometry();
+            setWheels(START_PRESS_POWER, 0, 0);
+            show("sitting flat on the wall before it leaves");
+        }
+        setWheels(0, 0, 0);
+        settleOnWall();
+        pressing = false;
+        asPlaced = false;
+        posY = planY = spot == FAR ? 144 - ROBOT_HALF : ROBOT_HALF;
+        pinErrY = 0;
+        squareHeading(spotPose(spot)[2]);
+    }
+
+    /**
+     * Pressed flat on a wall, the robot's front points straight at that wall, whatever the IMU says:
+     * the IMU was zeroed on the robot as it was placed, and a robot placed 3 deg crooked would aim
+     * every later volley 3 deg off, or turn "to fix it" when it is in fact straight. This moves no
+     * motor: it only corrects the number.
+     */
+    void squareHeading(double wallHeading) {
+        double off = wrapDegrees(wallHeading - heading);
+        if (!WALL_FIXES_HEADING || Math.abs(off) < 0.3) {
+            return;
+        }
+        if (Math.abs(off) > WALL_HEADING_MAX) {
+            note(String.format(Locale.US, "  on the wall the heading is %.1f deg off: too much to be flat on it, IMU kept", off));
+            return;
+        }
+        startHeading += off;  // heading = startHeading + IMU yaw
+        wheelHeading += off;
+        pinTurn += off;       // heading = Pinpoint heading + pinTurn
+        heading += off;
+        note(String.format(Locale.US, "  flat on the wall: heading put right by %+.1f deg", off));
     }
 
     /**
@@ -773,8 +1127,8 @@ public class Auto6 extends LinearOpMode {
      * or over the midline in most matches; the IMU was zeroed on the crooked robot.
      */
     void squareOnStartWall() {
-        if (startSpot == SIDE) {
-            return;  // not on a wall in front
+        if (startSpot == SIDE || TRUST_START) {
+            return;  // not on a wall in front / it stays exactly as the drive team lined it up
         }
         ElapsedTime timer = new ElapsedTime();
         pressing = true;
@@ -807,6 +1161,14 @@ public class Auto6 extends LinearOpMode {
      * got there.
      */
     boolean goTo(double gx, double gy) {
+        return goTo(gx, gy, null);
+    }
+
+    /**
+     * As goTo(gx, gy); with a wall spot {X, Y, power} it then runs on from there straight into the
+     * wall in the same motion (no stop in the lane first), arriving at that power.
+     */
+    boolean goTo(double gx, double gy, double[] wall) {
         gx = Math.min(gx, MAX_X);
         for (int attempt = 0; attempt <= MAX_REPLANS && opModeIsActive(); attempt++) {
             if (Math.abs(wrapDegrees(heading - planHeading)) > HEADING_OFF) {
@@ -828,7 +1190,10 @@ public class Auto6 extends LinearOpMode {
             logRow("cmd", String.format(Locale.US, "planned from X %.1f Y %.1f%s", posX, posY, words));
             watchHits = true;
             hit = false;
-            drivePath(way.toArray(new double[0][]), false);
+            if (wall != null) {
+                way.add(wall);  // the last line is the push into the wall: no hit watching on it (see driveLine)
+            }
+            drivePath(way.toArray(new double[0][]), wall != null);
             watchHits = false;
             if (!hit || Math.hypot(gx - posX, gy - posY) < ARRIVED) {
                 return true;  // a "hit" right at the goal is just arriving
@@ -923,19 +1288,19 @@ public class Auto6 extends LinearOpMode {
         turnTo(newHeading);
     }
 
-    /** Is there room to turn on the spot here: TURN_ROOM from every wall, the midline, every leg and bump? */
+    /**
+     * Is there room to turn on the spot here: TURN_ROOM from the robot's middle (its corners reach 12
+     * in.) to every wall with its FLOWER, the midline, the HIVE frame, a FLOWER we know, a spot it hit?
+     */
     boolean roomToTurn(double x, double y) {
-        if (x < TURN_ROOM || y < TURN_ROOM || 144 - y < TURN_ROOM || 72 - x < TURN_ROOM || insideAny(x, y, obstacles())) {
+        if (x - WALL_KEEP < TURN_ROOM || y - WALL_KEEP < TURN_ROOM || 144 - y - WALL_KEEP < TURN_ROOM || 72 - x < TURN_ROOM) {
             return false;
         }
-        double r = TURN_ROOM + 1;  // the HIVE frame, stretched to where the camera saw it
-        if (x > HIVE_BOX[0] - r && x < HIVE_BOX[2] + r && y > HIVE_BOX[1] + Math.min(0, hiveShiftY) - r
-                && y < HIVE_BOX[3] + Math.max(0, hiveShiftY) + r) {
+        if (pointGap(x, y, hiveBox(hiveShiftY)) < TURN_ROOM + 1) {
             return false;
         }
-        for (double[] leg : LEGS) {
-            double legY = Range.clip(y, leg[1] + Math.min(0, hiveShiftY), leg[1] + Math.max(0, hiveShiftY));
-            if (Math.hypot(x - leg[0], y - legY) < TURN_ROOM + LEG_RADIUS) {
+        for (double[] f : FLOWERS) {
+            if (pointGap(x, y, f) < TURN_ROOM) {
                 return false;
             }
         }
@@ -947,157 +1312,174 @@ public class Auto6 extends LinearOpMode {
         return true;
     }
 
-    /**
-     * Boxes {x1, y1, x2, y2} the robot's MIDDLE must stay out of. The robot always faces along the
-     * field, so its footprint is a square: a leg is a box of half its width plus the leg plus
-     * CLEARANCE round the leg, stretched from where the code assumes it to where the camera saw the HIVE.
-     */
-    List<double[]> obstacles() {
-        List<double[]> boxes = new ArrayList<>();
-        double h = ROBOT_SIDE + LEG_RADIUS + CLEARANCE;
-        double hb = ROBOT_SIDE + CLEARANCE;
-        boxes.add(new double[] {HIVE_BOX[0] - hb, HIVE_BOX[1] + Math.min(0, hiveShiftY) - hb,
-                HIVE_BOX[2] + hb, HIVE_BOX[3] + Math.max(0, hiveShiftY) + hb});
-        for (double[] leg : LEGS) {
-            boxes.add(new double[] {leg[0] - h, leg[1] + Math.min(0, hiveShiftY) - h,
-                    leg[0] + h, leg[1] + Math.max(0, hiveShiftY) + h});
-        }
-        double b = ROBOT_HALF + 2;
-        for (double[] p : bumps) {
-            boxes.add(new double[] {p[0] - b, p[1] - b, p[0] + b, p[1] + b});
-        }
-        return boxes;
+    /** The HIVE frame, stretched from where the code assumes it to where the camera saw our CELLs. */
+    static double[] hiveBox(double shiftY) {
+        return new double[] {HIVE_BOX[0], HIVE_BOX[1] + Math.min(0, shiftY), HIVE_BOX[2], HIVE_BOX[3] + Math.max(0, shiftY)};
+    }
+
+    /** Inches from the spot (x, y) to the box {x1, y1, x2, y2} (0 inside it). */
+    static double pointGap(double x, double y, double[] box) {
+        return Math.hypot(Math.max(0, Math.max(box[0] - x, x - box[2])), Math.max(0, Math.max(box[1] - y, y - box[3])));
     }
 
     /**
-     * The shortest way from (sx, sy) to (gx, gy) that keeps the robot's middle out of every box and
-     * on our side of the field: straight if that is free, else via the boxes' corners. The spots to
-     * drive through (without the start), or null if there is none.
+     * Inches of free floor between the robot's BODY, its middle at (x, y), and the box (0 = touching).
+     * The robot always faces along the field while it drives, so its body is a square.
      */
-    List<double[]> plan(double sx, double sy, double gx, double gy) {
-        List<double[]> boxes = obstacles();
-        List<double[]> nodes = new ArrayList<>();
-        nodes.add(new double[] {sx, sy});
-        nodes.add(new double[] {gx, gy});
-        for (double[] b : boxes) {
-            for (double cx : new double[] {b[0] - 0.5, b[2] + 0.5}) {
-                for (double cy : new double[] {b[1] - 0.5, b[3] + 0.5}) {
-                    if (cx >= ROBOT_SIDE && cx <= MAX_X && cy >= ROBOT_HALF && cy <= 144 - ROBOT_HALF && !insideAny(cx, cy, boxes)) {
-                        nodes.add(new double[] {cx, cy});
-                    }
-                }
+    static double bodyGap(double x, double y, double[] box) {
+        return Math.hypot(Math.max(0, Math.max(box[0] - x, x - box[2]) - ROBOT_SIDE),
+                Math.max(0, Math.max(box[1] - y, y - box[3]) - ROBOT_HALF));
+    }
+
+    /** Inches between the robot's body at (x, y) and the nearest REAL thing: the HIVE frame, a FLOWER we know, a spot it hit. */
+    static double roomAt(double x, double y, double shiftY, List<double[]> bumps) {
+        double room = bodyGap(x, y, hiveBox(shiftY));
+        for (double[] f : FLOWERS) {
+            room = Math.min(room, bodyGap(x, y, f));
+        }
+        for (double[] b : bumps) {
+            room = Math.min(room, bodyGap(x, y, new double[] {b[0] - BUMP_SIZE, b[1] - BUMP_SIZE, b[0] + BUMP_SIZE, b[1] + BUMP_SIZE}));
+        }
+        return room;
+    }
+
+    /** What one inch of route costs at (x, y): see HOW THE ROUTE IS PICKED. */
+    static double inchCost(double x, double y, double shiftY, List<double[]> bumps) {
+        double real = roomAt(x, y, shiftY, bumps);
+        double keep = real;
+        keep = Math.min(keep, x - ROBOT_SIDE - WALL_KEEP);        // our alliance wall and its FLOWER
+        keep = Math.min(keep, y - ROBOT_HALF - WALL_KEEP);        // the near wall and its FLOWER
+        keep = Math.min(keep, 144 - y - ROBOT_HALF - WALL_KEEP);  // the far wall and its FLOWER
+        double lack = Math.max(0, KEEP_AWAY - Math.max(-WALL_KEEP, keep)) / KEEP_AWAY;
+        double cost = 1 + KEEP_WEIGHT * lack * lack;
+        if (real < HARD_ROOM) {
+            cost += BLOCKED_COST * (1 + (HARD_ROOM - real) / HARD_ROOM);
+        }
+        return cost;
+    }
+
+    /** The lines the route may run on: every GRID in. from lo to hi, plus these exact ones (the start, the goal, the lanes). */
+    static double[] gridLines(double lo, double hi, double... exact) {
+        List<Double> lines = new ArrayList<>();
+        for (double v = lo; v < hi - 0.01; v += GRID) {
+            lines.add(v);
+        }
+        lines.add(hi);
+        for (double e : exact) {
+            lines.add(Range.clip(e, 0, 144));
+        }
+        java.util.Collections.sort(lines);
+        List<Double> kept = new ArrayList<>();
+        for (double v : lines) {
+            if (kept.isEmpty() || v - kept.get(kept.size() - 1) > 0.01) {
+                kept.add(v);
             }
         }
-        int n = nodes.size();
-        double[] dist = new double[n];
-        int[] prev = new int[n];
-        boolean[] done = new boolean[n];
+        double[] out = new double[kept.size()];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = kept.get(i);
+        }
+        return out;
+    }
+
+    static int nearestLine(double[] lines, double v) {
+        int best = 0;
+        for (int i = 1; i < lines.length; i++) {
+            if (Math.abs(lines[i] - v) < Math.abs(lines[best] - v)) {
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    List<double[]> plan(double sx, double sy, double gx, double gy) {
+        return planWay(sx, sy, gx, gy, hiveShiftY, bumps);
+    }
+
+    /**
+     * The route from (sx, sy) to (gx, gy) that keeps the robot furthest from everything (see HOW THE
+     * ROUTE IS PICKED): straight lines along and across the field only, as few corners as it can.
+     * Returns the corners to drive through and the goal (without the start). The cheapest way over
+     * a grid of lines GRID in. apart (Dijkstra; a state is a crossing of two lines and the way it
+     * was reached, so that a corner can cost extra).
+     */
+    static List<double[]> planWay(double sx, double sy, double gx, double gy, double shiftY, List<double[]> bumps) {
+        final double[] xs = gridLines(ROBOT_SIDE, MAX_X, sx, gx, LANE_X);
+        final double[] ys = gridLines(ROBOT_HALF, 144 - ROBOT_HALF, sy, gy, LANE_NEAR_Y, LANE_FAR_Y);
+        final int nx = xs.length, ny = ys.length;
+        int si = nearestLine(xs, sx), sj = nearestLine(ys, sy), gi = nearestLine(xs, gx), gj = nearestLine(ys, gy);
+        double[] cost = new double[nx * ny];
+        for (int i = 0; i < nx; i++) {
+            for (int j = 0; j < ny; j++) {
+                cost[i * ny + j] = inchCost(xs[i], ys[j], shiftY, bumps);
+            }
+        }
+        final int none = 4;  // the way a spot was reached: 0-3 = along +X, -X, +Y, -Y; 4 = it is the start
+        double[] dist = new double[nx * ny * 5];
+        int[] prev = new int[nx * ny * 5];
         java.util.Arrays.fill(dist, Double.MAX_VALUE);
         java.util.Arrays.fill(prev, -1);
-        dist[0] = 0;
-        for (int k = 0; k < n; k++) {  // Dijkstra over the free straight lines between the spots
-            int u = -1;
-            for (int i = 0; i < n; i++) {
-                if (!done[i] && dist[i] < Double.MAX_VALUE && (u < 0 || dist[i] < dist[u])) {
-                    u = i;
-                }
+        java.util.PriorityQueue<double[]> queue = new java.util.PriorityQueue<>(256, new java.util.Comparator<double[]>() {
+            @Override
+            public int compare(double[] a, double[] b) {
+                return Double.compare(a[0], b[0]);
             }
-            if (u < 0 || u == 1) {
+        });
+        int start = (si * ny + sj) * 5 + none;
+        dist[start] = 0;
+        queue.add(new double[] {0, start});
+        int[] di = {1, -1, 0, 0}, dj = {0, 0, 1, -1};
+        int end = -1;
+        while (!queue.isEmpty()) {
+            double[] top = queue.poll();
+            int u = (int) top[1];
+            if (top[0] > dist[u]) {
+                continue;
+            }
+            int node = u / 5, came = u % 5, i = node / ny, j = node % ny;
+            if (i == gi && j == gj) {
+                end = u;
                 break;
             }
-            done[u] = true;
-            for (int v = 0; v < n; v++) {
-                if (done[v] || !lineFree(nodes.get(u), nodes.get(v), boxes, nodes.get(0), nodes.get(1))) {
+            for (int d = 0; d < 4; d++) {
+                int a = i + di[d], b = j + dj[d];
+                if (a < 0 || a >= nx || b < 0 || b >= ny) {
                     continue;
                 }
-                double d = dist[u] + Math.hypot(nodes.get(v)[0] - nodes.get(u)[0], nodes.get(v)[1] - nodes.get(u)[1]);
-                if (d < dist[v]) {
-                    dist[v] = d;
+                double inches = Math.abs(xs[a] - xs[i]) + Math.abs(ys[b] - ys[j]);
+                double c = top[0] + inches * (cost[node] + cost[a * ny + b]) / 2 + (came != none && came != d ? CORNER_COST : 0);
+                // Never ALONG a wall while still next to it (run 3: it crawled along the near wall with two
+                // wheels stopped): from a wall it first comes LEAVE_WALL in. straight off it.
+                boolean alongX = d < 2;
+                double offWall = alongX ? Math.min(ys[j] - ROBOT_HALF, 144 - ROBOT_HALF - ys[j]) : xs[i] - ROBOT_SIDE;
+                if (offWall < LEAVE_WALL - 0.5) {
+                    c += inches * BLOCKED_COST;
+                }
+                int v = (a * ny + b) * 5 + d;
+                if (c < dist[v]) {
+                    dist[v] = c;
                     prev[v] = u;
+                    queue.add(new double[] {c, v});
                 }
             }
         }
-        if (dist[1] == Double.MAX_VALUE) {
+        if (end < 0) {
             return null;
         }
         List<double[]> way = new ArrayList<>();
-        for (int v = 1; v != 0; v = prev[v]) {
-            way.add(0, nodes.get(v));
-        }
-        // Straight lines only (Jin, run 6): a slanted line becomes across-then-along (or along-then-
-        // across) the field, whichever stays free; if neither does, it keeps the slanted line.
-        List<double[]> straight = new ArrayList<>();
-        double[] from = nodes.get(0);
-        for (double[] p : way) {
-            if (Math.abs(p[0] - from[0]) > 1 && Math.abs(p[1] - from[1]) > 1) {
-                for (double[] corner : new double[][] {{p[0], from[1]}, {from[0], p[1]}}) {
-                    boolean inField = corner[0] >= ROBOT_SIDE && corner[0] <= MAX_X && corner[1] >= ROBOT_HALF && corner[1] <= 144 - ROBOT_HALF;
-                    if (inField && lineFree(from, corner, boxes, nodes.get(0), nodes.get(1))
-                            && lineFree(corner, p, boxes, nodes.get(0), nodes.get(1))) {
-                        straight.add(corner);
-                        break;
-                    }
-                }
+        way.add(new double[] {xs[gi], ys[gj]});
+        for (int v = end; prev[v] >= 0; v = prev[v]) {
+            int u = prev[v];
+            if (u % 5 != none && u % 5 != v % 5) {  // the direction changes at u: a corner
+                way.add(0, new double[] {xs[u / 5 / ny], ys[u / 5 % ny]});
             }
-            straight.add(p);
-            from = p;
         }
-        return straight;
+        return way;
     }
 
-    static boolean insideAny(double x, double y, List<double[]> boxes) {
-        for (double[] b : boxes) {
-            if (x > b[0] && x < b[2] && y > b[1] && y < b[3]) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** A straight line from a to b crosses no box. A box the robot is already in doesn't count (so it can get out). */
-    static boolean lineFree(double[] a, double[] b, List<double[]> boxes, double[] start, double[] goal) {
-        for (double[] box : boxes) {
-            boolean holdsStart = insideAny(start[0], start[1], java.util.Collections.singletonList(box));
-            if (!holdsStart && crossesBox(a[0], a[1], b[0], b[1], box)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** Does the line from (ax, ay) to (bx, by) go through the inside of the box (Liang-Barsky)? Touching an edge doesn't count. */
-    static boolean crossesBox(double ax, double ay, double bx, double by, double[] box) {
-        double t0 = 0, t1 = 1, dx = bx - ax, dy = by - ay;
-        double[] p = {-dx, dx, -dy, dy};
-        double[] q = {ax - box[0], box[2] - ax, ay - box[1], box[3] - ay};
-        for (int i = 0; i < 4; i++) {
-            if (p[i] == 0) {
-                if (q[i] <= 0) {
-                    return false;  // runs beside the box, outside it (or along its edge)
-                }
-                continue;
-            }
-            double r = q[i] / p[i];
-            if (p[i] < 0) {
-                if (r > t1) return false;
-                t0 = Math.max(t0, r);
-            } else {
-                if (r < t0) return false;
-                t1 = Math.min(t1, r);
-            }
-        }
-        return t1 - t0 > 1e-6;
-    }
-
-    /** How far the robot's middle is from the nearest box (0 inside one): for slowing down next to a leg. */
+    /** Inches between the robot's body and the nearest real thing, where it is now: for slowing down next to one. */
     double clearance() {
-        double best = Double.MAX_VALUE;
-        for (double[] b : obstacles()) {
-            double dx = Math.max(0, Math.max(b[0] - posX, posX - b[2]));
-            double dy = Math.max(0, Math.max(b[1] - posY, posY - b[3]));
-            best = Math.min(best, Math.hypot(dx, dy));
-        }
-        return best;
+        return roomAt(posX, posY, hiveShiftY, bumps);
     }
 
     /**
@@ -1115,34 +1497,68 @@ public class Auto6 extends LinearOpMode {
     /** ONE motion into the GARDEN corner, the intake on for the last line, then home to the near-wall spot. */
     void collectGarden() {
         step(spot == NEAR ? "collect the GARDEN" : "cross back, collect the GARDEN");
-        leaveWall(LEAVE_WALL);
+        sitFlatBeforeLeaving();
         if (spot == FAR) {
-            turnAt(TURN_X, FAR_TO_MIDDLE[1][1], 270);  // under the HIVE, past it; intake toward the GARDEN
+            turnAt(FAR_CORNER[0], FAR_CORNER[1], 270);  // turn around in the far lane's corner; intake toward the GARDEN
         }
-        double[] front = TO_GARDEN[TO_GARDEN.length - 2], corner = TO_GARDEN[TO_GARDEN.length - 1];
-        goTo(front[0], front[1]);  // planned to in front of the GARDEN corner
+        double[] front = GARDEN_FRONT, corner = GARDEN_CORNER;
+        goTo(front[0], front[1]);  // planned down the lanes to in front of the GARDEN corner
         setIntake(1);
         planX = posX;
         planY = posY;
         drivePath(new double[][] {corner}, true);  // into the corner: the walls stop it
         ElapsedTime timer = new ElapsedTime();
-        logRow("cmd", String.format(Locale.US, "pressing into the GARDEN wall for %.1f s, intake on", GARDEN_PRESS));
+        boolean pods = pinpoint != null && !pinpointOff;
+        logRow("cmd", String.format(Locale.US, "on the GARDEN wall: sliding to the corner, intake on (%.1f to %.1f s)",
+                GARDEN_PRESS, GARDEN_PRESS + (pods ? GARDEN_SLIDE_MAX : 0)));
         pressing = true;
-        while (opModeIsActive() && timer.seconds() < GARDEN_PRESS) {  // keep pressing on the wall: every ball in
+        boolean stopped = false;
+        double slid = 0, windowMove = 0, slideFromX = posX;
+        int windowReads = 0;
+        ElapsedTime window = new ElapsedTime();
+        while (opModeIsActive() && timer.seconds() < GARDEN_PRESS + (pods && !stopped ? GARDEN_SLIDE_MAX : 0)) {
             updateOdometry();
-            // forward = into the near wall, right = toward our alliance wall (the corner), holding the heading
-            setWheels(PRESS_POWER, PRESS_POWER / 2, Range.clip(TWIST_GAIN * wrapDegrees(heading - planHeading), -MAX_TWIST_FIX, MAX_TWIST_FIX));
-            show("collecting: pressed on the wall");
+            if (pods && podSeen) {
+                slid -= podStepL;  // toward our alliance wall = to the robot's right
+                windowMove += podStepL;  // net: jiggling on the spot adds up to nothing
+                windowReads++;
+            }
+            if (window.seconds() >= GARDEN_STILL) {
+                if (pods && windowReads >= GARDEN_STILL_READS && Math.abs(windowMove) < GARDEN_STILL_IN
+                        && timer.seconds() > 2 * GARDEN_STILL) {
+                    stopped = true;  // the pods don't get any further sideways: it is in the corner (or stuck)
+                }
+                windowMove = 0;
+                windowReads = 0;
+                window.reset();
+            }
+            // forward = a light hold on the near wall, right = the slide toward our alliance wall (the corner), holding the heading
+            setWheels(GARDEN_HOLD, GARDEN_SLIDE, Range.clip(TWIST_GAIN * wrapDegrees(heading - planHeading), -MAX_TWIST_FIX, MAX_TWIST_FIX));
+            show("collecting: sliding along the wall into the corner");
         }
         setWheels(0, 0, 0);
         setIntake(0);
         pressing = false;
         posY = planY = ROBOT_HALF;  // front pressed on the near wall
-        posX = planX = ROBOT_SIDE;  // right side pressed on our alliance wall
-        pinErrX = pinErrY = 0;
-        note("GARDEN corner: odometry reset to the corner");
+        // Where the pods put the robot: where the slide began minus what they saw it slide. A stop
+        // short of the corner (a ball wedged on the wall) must not count as the corner, on wheels too.
+        double podX = usingPinpoint ? posX : slideFromX - slid;
+        boolean xAgrees = Math.abs(podX - ROBOT_SIDE) <= GARDEN_X_TRUST;
+        if (!pods || (stopped && xAgrees)) {
+            posX = planX = ROBOT_SIDE;  // right side pressed on our alliance wall
+            pinErrX = pinErrY = 0;
+            note(String.format(Locale.US, "GARDEN corner: odometry reset to the corner%s",
+                    pods ? String.format(Locale.US, " (slid %.1f in. along the wall, then stopped)", slid) : " (no pods to check it)"));
+        } else {
+            posX = Math.max(ROBOT_SIDE, podX);  // the wheels spin on the wall: the pods say how far it slid
+            planX = posX;
+            pinErrY = 0;
+            note(String.format(Locale.US, "GARDEN: on the near wall, but %s: X kept at %.1f, only Y reset (slid %.1f in.)",
+                    stopped ? "the pods say it stopped short of the corner" : "still sliding when the time was up", posX, slid));
+        }
+        squareHeading(270);
         leaveWall(LEAVE_WALL);
-        pressWall(NEAR, GARDEN_RETURN_X);  // planned back along the near wall (short of the start spot), then into the wall
+        pressWall(NEAR, GARDEN_RETURN_X);  // out to the near lane, along it, then straight into the wall
         refPose[NEAR] = null;  // its old reference look was from the start spot: don't drive back there, look from here
         spot = NEAR;
         held = 4;
@@ -1157,10 +1573,15 @@ public class Auto6 extends LinearOpMode {
      */
     void shootHere() {
         int behind = spot == NEAR ? UP_NEAR : UP_FAR;
-        String cell = behind == UP_NEAR ? "near" : "far";
+        String cell = wallWord(behind);
         step("look, shoot the " + cell + " CELL");
         double pathHeading = planHeading;
         ElapsedTime timer = new ElapsedTime();
+        if (limelight == null && SHOOT_NEEDS_TAG && !noCamera()) {
+            note("  no Limelight: it can't see the " + cell + " CELL's tags, so NO SHOT (SHOOT_NEEDS_TAG)");
+            stopShooting = true;
+            return;
+        }
         if (limelight != null) {
             backToRef("back at this spot");
             lookAtHive("is the " + cell + " CELL up?");
@@ -1170,7 +1591,30 @@ public class Auto6 extends LinearOpMode {
                 lookAtHive("back where it looked before: is the " + cell + " CELL up?");
             }
             if (tagsInLook() == 0 && pictures >= MIN_PICTURES) {
-                scanForHive();  // no tags at all: turn to find the HIVE, then decide and aim from what it sees
+                if (trustStart() || !SCAN_WHEN_NO_TAGS) {
+                    note("  no HIVE tags in view: no scan (" + (trustStart() ? "as placed by the drive team" : "SCAN_WHEN_NO_TAGS off")
+                            + "), shooting straight");
+                } else {
+                    scanForHive();  // no tags at all: turn to find the HIVE, then decide and aim from what it sees
+                }
+            }
+            if (SHOOT_NEEDS_TAG && cellLook(behind == UP_NEAR ? nearCellIndex() : farCellIndex()).tags == 0) {
+                lookAtHive("no tag of the " + cell + " CELL in view: looking once more");
+                if (cellLook(behind == UP_NEAR ? nearCellIndex() : farCellIndex()).tags == 0) {
+                    // Jin: can't see the tag of the CELL it is trying to score in = don't shoot.
+                    String sees = pictures < MIN_PICTURES ? "the camera gives no pictures (" + cameraState() + ")"
+                            : tagsInLook() + " other tags in view";
+                    if (pictures < MIN_PICTURES || unseenOnce) {
+                        stopShooting = true;
+                        note("  NO tag of the " + cell + " CELL in view, " + sees + ": NO SHOT, and nothing more is shot");
+                    } else {
+                        unseenOnce = true;
+                        upBelief = behind == UP_NEAR ? UP_FAR : UP_NEAR;
+                        upFrom = "no tag of the " + cell + " CELL in view: not shot";
+                        note("  NO tag of the " + cell + " CELL in view, " + sees + ": NO SHOT here, trying the other CELL");
+                    }
+                    return;
+                }
             }
             int seen = behindState(behind, upHeight);
             note("before shot " + (tips + 1) + ": " + upNote);
@@ -1204,7 +1648,9 @@ public class Auto6 extends LinearOpMode {
         // back from the GARDEN, where it shoots at a slant on purpose).
         double cellX = Math.min((behind == UP_NEAR ? NEAR_CELL_XY : FAR_CELL_XY)[0], wallX);
         double sideOff = posX - cellX;
-        if (Math.abs(sideOff) > REALIGN_MIN && Math.abs(sideOff) < FIX_MAX) {
+        if (trustStart()) {
+            note("  as placed by the drive team (TRUST_START): no realign, no aim turn");
+        } else if (Math.abs(sideOff) > REALIGN_MIN && Math.abs(sideOff) < FIX_MAX) {
             note(String.format("  realign: %.1f in. %s of the shooting spot, sliding along the wall", Math.abs(sideOff),
                     sideOff > 0 ? "toward the midline" : "toward our wall"));
             planX = posX;  // from where it really is
@@ -1214,8 +1660,18 @@ public class Auto6 extends LinearOpMode {
                 lookAtHive("look again after sliding");
             }
         }
+        // The aim is by the IMU + odometry, so it also works with no camera at all. (Before, a robot
+        // without a Limelight never aimed: the simulator's no-camera robot missed every slanted shot.)
+        if (trustStart()) {
+            if (limelight != null) {
+                learnCameraTrim(behind);
+            }
+        } else if (aimAt(behind)) {
+            // It turned onto the CELL: the checks after the volley look from HERE (not from where it
+            // stood before the turn, which would turn it back and forth).
+            lastLookPose = new double[] {posX, posY, heading};
+        }
         if (limelight != null) {
-            aimAt(behind);
             // What the CELL looks like right now, just before the volley: the tip check compares with it.
             // The first time a CELL we shoot at is seen, its height is also what "UP" looks like.
             CellLook now = cellLook(behind == UP_NEAR ? nearCellIndex() : farCellIndex());
@@ -1251,6 +1707,20 @@ public class Auto6 extends LinearOpMode {
      */
     void tipCheck(int shotAt) {
         int other = shotAt == UP_NEAR ? UP_FAR : UP_NEAR;
+        if (noCamera()) {
+            upBelief = shotAt;  // Jin: no camera, always take the HIVE as not tipped
+            upFrom = "no camera: the HIVE is taken as NOT tipped";
+            note("tip check: none (no camera), the HIVE is taken as NOT TIPPED");
+            return;
+        }
+        if (!fits(timeLeft(), T_TIP_CHECK)) {
+            // The last volley of AUTO: whatever the answer, nothing but backing off the wall fits after it.
+            upBelief = other;
+            tips++;
+            upFrom = "no time left for a tip check: assumed tipped";
+            note("tip check: skipped, no time left for it (assumed tipped)");
+            return;
+        }
         ElapsedTime timer = new ElapsedTime();
         while (opModeIsActive() && timer.seconds() < TIP_WAIT) {  // balls still landing; don't drive under it
             updateOdometry();
@@ -1304,8 +1774,7 @@ public class Auto6 extends LinearOpMode {
         }
         if (parkFits(spot, timeLeft())) {
             step("park in the LOADING ZONE");
-            leaveWall(LEAVE_WALL);
-            goTo(PARK_SPOT[0], PARK_SPOT[1]);  // planned round the HIVE legs
+            goTo(PARK_SPOT[0], PARK_SPOT[1]);  // planned down the lanes
         } else {
             step("LEAVE: off the wall");
             leaveWall(LEAVE_GAP);
@@ -1394,7 +1863,7 @@ public class Auto6 extends LinearOpMode {
             add(r, "%.2f", intakeCmd);
             add(r, "%.2f", siphonCmd);
             // which odometry moved the robot this loop, and the Pinpoint's own numbers (its own frame, from INIT)
-            add(r, "%s", usingPinpoint ? "pinpoint" : "wheels");
+            add(r, "%s", usingPinpoint ? (hubHeads ? "pinpoint pods + hub imu" : "pinpoint") : "wheels");
             add(r, "%.2f", pinX);
             add(r, "%.2f", pinY);
             add(r, "%.1f", pinH);
@@ -1457,6 +1926,7 @@ public class Auto6 extends LinearOpMode {
      * The intake comes on when line number intakeFromSpot starts (-1 = never).
      */
     void drivePath(double[][] spots, boolean endsAtWall, int intakeFromSpot) {
+        asPlaced = false;
         for (int i = 0; i < spots.length; i++) {
             if (i == intakeFromSpot) {
                 setIntake(1);
@@ -1483,10 +1953,12 @@ public class Auto6 extends LinearOpMode {
 
     /** One line of a path; the wheels keep running at the end unless easeIn. False if blocked. */
     boolean driveLine(double toX, double toY, boolean easeIn, double arrivePower) {
+        asPlaced = false;
         toX = Math.min(toX, MAX_X);  // G402: never past the midline
         targetX = toX;
         targetY = toY;
         double fromX = planX, fromY = planY;
+        final boolean watchHits = this.watchHits && !wallPush;  // running into the wall on purpose is not a hit
         double length = Math.hypot(toX - fromX, toY - fromY);
         double ux = (toX - fromX) / Math.max(length, 0.001);  // direction of the line
         double uy = (toY - fromY) / Math.max(length, 0.001);
@@ -1665,6 +2137,7 @@ public class Auto6 extends LinearOpMode {
 
     /** Turns on the spot (Auto3's). offTheWall = front on a wall: the side that goes back backs off it. */
     void turnTo(double newHeading, double timeLimit, boolean offTheWall) {
+        asPlaced = false;
         logRow("cmd", String.format(Locale.US, "turn from %.1f to %.1f deg%s", heading, newHeading, offTheWall ? " (backing off the wall)" : ""));
         planHeading = newHeading;
         turning = true;
@@ -1728,7 +2201,7 @@ public class Auto6 extends LinearOpMode {
 
     // ================================================================ CAMERA
 
-    /** Tag row of our near / far CELL (0-3, see CELLS). Red: near = RED AUDIENCE. Blue: near = BLUE SCORING. */
+    /** Tag row of our near / far CELL (0-3, see CELLS). Red: near = RED AUDIENCE. Blue: near = BLUE OPPOSITE. */
     int nearCellIndex() {
         return blue ? 3 : 1;
     }
@@ -1761,10 +2234,10 @@ public class Auto6 extends LinearOpMode {
         }
         picturesPerSecond = pictures / LOOK_TIME;
         CellLook n = cellLook(nearCellIndex()), f = cellLook(farCellIndex());
-        logRow("look", String.format(Locale.US, "%s: %d pictures (%s); near CELL %d tags %.1f behind %.1f right %.1f up%s;"
-                        + " far CELL %d tags %.1f behind %.1f right %.1f up%s", what, pictures, cameraState(),
-                n.tags, n.behind, n.right, n.up, n.flat ? " (NO 3D: from the angles + odometry)" : "",
-                f.tags, f.behind, f.right, f.up, f.flat ? " (NO 3D: from the angles + odometry)" : ""));
+        logRow("look", String.format(Locale.US, "%s: %d pictures (%s); %s CELL %d tags %.1f behind %.1f right %.1f up%s;"
+                        + " %s CELL %d tags %.1f behind %.1f right %.1f up%s", what, pictures, cameraState(),
+                wallWord(NEAR), n.tags, n.behind, n.right, n.up, n.flat ? " (NO 3D: from the angles + odometry)" : "",
+                wallWord(FAR), f.tags, f.behind, f.right, f.up, f.flat ? " (NO 3D: from the angles + odometry)" : ""));
         fixFromCamera();
         lastLookPose = new double[] {posX, posY, heading};
         logRow("look", "after the look: " + fixNote);
@@ -1821,11 +2294,14 @@ public class Auto6 extends LinearOpMode {
                 continue;  // a flat look (no 3D) took its distance from odometry: it can't correct odometry
             }
             double[] cell = which == 0 ? NEAR_CELL_XY : FAR_CELL_XY;
+            // the camera's own aim error, learned at START (camTrim), taken off first
+            double range = Math.hypot(c.behind, c.right), angle = Math.atan2(c.right, c.behind) - Math.toRadians(camTrim);
+            double behind = range * Math.cos(angle), right = range * Math.sin(angle);
             // behind = toward heading + 180, right = toward heading - 90
-            sumX += cell[0] + c.behind * Math.cos(h) - c.right * Math.sin(h);
+            sumX += cell[0] + behind * Math.cos(h) - right * Math.sin(h);
             // ... and how much further along the field the CELL really is than the code assumes (the
             // robot's Y is sure from the wall it is pressed on): the HIVE legs move with it.
-            sumShift += posY - c.behind * Math.sin(h) - c.right * Math.cos(h) - cell[1];
+            sumShift += posY - behind * Math.sin(h) - right * Math.cos(h) - cell[1];
             n++;
         }
         if (n == 0) {
@@ -1834,10 +2310,15 @@ public class Auto6 extends LinearOpMode {
         }
         double shift = Range.clip(sumShift / n, -HIVE_SHIFT_MAX, HIVE_SHIFT_MAX);
         if (Math.abs(shift - hiveShiftY) > 1) {
-            note(String.format(Locale.US, "  the camera sees our HIVE %.1f in. %s the near wall than assumed: the legs move with it",
-                    Math.abs(shift), shift > 0 ? "further from" : "closer to"));
+            note(String.format(Locale.US, "  the camera sees our HIVE %.1f in. %s the %s wall than assumed: the legs move with it",
+                    Math.abs(shift), shift > 0 ? "further from" : "closer to", wallWord(NEAR)));
         }
         hiveShiftY = shift;
+        if (trustStart() || !CAMERA_FIXES_X) {
+            fixNote = trustStart() ? "camera fix: as placed by the drive team, the start spot is kept"
+                    : "camera fix: CAMERA_FIXES_X off, odometry kept";
+            return;
+        }
         double camX = sumX / n;
         double jump = camX - posX;
         if (Math.abs(jump) > FIX_MAX) {
@@ -1862,7 +2343,7 @@ public class Auto6 extends LinearOpMode {
      */
     void fixHeadingFromCamera() {
         CellLook n = cellLook(nearCellIndex()), f = cellLook(farCellIndex());
-        if (n.tags < 3 || f.tags < 3 || n.flat || f.flat) {
+        if (!CAMERA_FIXES_HEADING || n.tags < 3 || f.tags < 3 || n.flat || f.flat || trustStart()) {  // as placed: the start heading is the truth
             return;
         }
         double fieldAngle = Math.toDegrees(Math.atan2(FAR_CELL_XY[1] - NEAR_CELL_XY[1], FAR_CELL_XY[0] - NEAR_CELL_XY[0]));
@@ -1893,6 +2374,7 @@ public class Auto6 extends LinearOpMode {
             picturesPerSecond = pictures / watch.seconds();
             cameraUp = whichIsUp();
             initCheck = checkPicks();
+            initCellTags = pictures == 0 || startSpot == SIDE ? -1 : cellLook(startSpot == NEAR ? nearCellIndex() : farCellIndex()).tags;
             startLook();
             watch.reset();
         }
@@ -2059,13 +2541,13 @@ public class Auto6 extends LinearOpMode {
      */
     int behindState(int which, double reference) {
         int other = which == UP_NEAR ? UP_FAR : UP_NEAR;
-        String name = which == UP_NEAR ? "near" : "far";
+        String name = wallWord(which);
         if (pictures < MIN_PICTURES) {
-            upNote = "only " + pictures + " pictures from the Limelight (" + cameraState() + ") -> " + UP_NAMES[UP_UNKNOWN];
+            upNote = "only " + pictures + " pictures from the Limelight (" + cameraState() + ") -> " + upName(UP_UNKNOWN);
             return UP_UNKNOWN;
         }
         if (cameraMoved()) {
-            upNote = cameraNote + " -> " + UP_NAMES[UP_UNKNOWN];
+            upNote = cameraNote + " -> " + upName(UP_UNKNOWN);
             return UP_UNKNOWN;
         }
         if (Double.isNaN(reference)) {
@@ -2077,18 +2559,18 @@ public class Auto6 extends LinearOpMode {
             // before, and took that as "our CELL went down". Nothing at all means the camera can't
             // see the HIVE (blocked? knocked? robot not where it thinks?), not that the CELL moved.
             upNote = String.format(Locale.US, "%s CELL: the camera sees NO tags at all (%d pictures): blocked or not looking at the HIVE -> %s",
-                    name, pictures, UP_NAMES[UP_UNKNOWN]);
+                    name, pictures, upName(UP_UNKNOWN));
             return UP_UNKNOWN;
         }
         if (c.tags == 0) {
             upNote = String.format(Locale.US, "%s CELL: its tags are GONE while %d other tags are in view (up it showed them at %.1f in.) -> %s",
-                    name, tagsInLook(), reference, UP_NAMES[other]);
+                    name, tagsInLook(), reference, upName(other));
             return other;
         }
         double moved = c.up - reference;
         int answer = Math.abs(moved) <= TIP_MOVE ? which : other;
         upNote = String.format(Locale.US, "%s CELL: %d tags at %.1f in. high, %+.1f from %.1f when up -> %s",
-                name, c.tags, c.up, moved, reference, UP_NAMES[answer]);
+                name, c.tags, c.up, moved, reference, upName(answer));
         return answer;
     }
 
@@ -2164,8 +2646,8 @@ public class Auto6 extends LinearOpMode {
     /** Which CELL of our HIVE is up, from the last look. Sets upNote for the screen. */
     int whichIsUp() {
         CellLook n = cellLook(nearCellIndex()), f = cellLook(farCellIndex());
-        String seen = String.format("near %d tags %s | far %d tags %s", n.tags, n.tags > 0 ? String.format("%.1f in. up", n.up) : "",
-                f.tags, f.tags > 0 ? String.format("%.1f in. up", f.up) : "");
+        String seen = String.format("%s %d tags %s | %s %d tags %s", wallWord(NEAR), n.tags, n.tags > 0 ? String.format("%.1f in. up", n.up) : "",
+                wallWord(FAR), f.tags, f.tags > 0 ? String.format("%.1f in. up", f.up) : "");
         int answer = UP_UNKNOWN;
         if (ONE_CELL_SPLIT > 0 && n.tags + f.tags > 0) {
             // Each CELL seen (even 1 tag) says it on its own: tags above the split = that CELL is up,
@@ -2182,8 +2664,13 @@ public class Auto6 extends LinearOpMode {
         String why = pictures == 0 ? "NO PICTURES from the Limelight (" + cameraState() + "): cable? power? configured?"
                 : offPipeline ? "the Limelight is not on its AprilTag slot " + PIPE_TAGS
                 : n.tags + f.tags == 0 ? "no tags of our HIVE in view" : seen;
-        upNote = why + " -> " + UP_NAMES[answer];
+        upNote = why + " -> " + upName(answer);
         return answer;
+    }
+
+    /** TRUST_START and the robot hasn't moved since START: leave it exactly as the drive team lined it up. */
+    boolean trustStart() {
+        return TRUST_START && asPlaced;
     }
 
     /**
@@ -2192,18 +2679,22 @@ public class Auto6 extends LinearOpMode {
      * is to where the CELL is on the field). They agree within AIM_AGREE: trust the camera, it sees
      * the real CELL. They don't, or the camera saw fewer than 2 tags: trust odometry.
      */
-    void aimAt(int which) {
+    boolean aimAt(int which) {
         double[] cellXY = which == UP_NEAR ? NEAR_CELL_XY : FAR_CELL_XY;
-        double odoOff = wrapDegrees(Math.toDegrees(Math.atan2(cellXY[1] - posY, cellXY[0] - posX)) + 180 - heading) + AIM_TRIM;
+        double odoOff = odometryAim(which);
         // Sent to a spot short of the CELL (wallX, back from the GARDEN), the CELL is MEANT to be at a slant:
         // "too far off to be right" (AIM_MAX) counts from that slant. 0 at the normal spots, straight behind.
         double slant = wrapDegrees(Math.toDegrees(Math.atan2(cellXY[1] - posY, cellXY[0] - Math.min(wallX, cellXY[0])))
                 + 180 - spotPose(spot)[2]);
         CellLook c = cellLook(which == UP_NEAR ? nearCellIndex() : farCellIndex());
-        double camOff = c.tags > 0 ? Math.toDegrees(Math.atan2(c.right, c.behind)) + AIM_TRIM : 999;  // + = turn LEFT
+        double camOff = c.tags > 0 ? Math.toDegrees(Math.atan2(c.right, c.behind)) + AIM_TRIM - camTrim : 999;  // + = turn LEFT
         double off;
         String from;
-        if (c.tags >= 2 && c.behind <= FAR_CELL && Math.abs(camOff - odoOff) <= AIM_AGREE) {
+        if (!CAMERA_AIMS) {
+            off = odoOff;
+            from = c.tags > 0 ? String.format("the IMU + odometry (the camera, not used, says %+.1f)", camOff)
+                    : "the IMU + odometry (no tags of that CELL)";
+        } else if (c.tags >= 2 && c.behind <= FAR_CELL && Math.abs(camOff - odoOff) <= AIM_AGREE) {
             off = camOff;
             from = String.format("camera (odometry agrees: %+.1f)", odoOff);
         } else {
@@ -2213,14 +2704,45 @@ public class Auto6 extends LinearOpMode {
                     : String.format("odometry (camera said %+.1f: too different)", camOff);
         }
         if (Math.abs(off) <= AIM_CLOSE) {
-            note(String.format("  aim: %.1f deg off, fine. From %s", Math.abs(off), from));
+            note(String.format("  aim: %.1f deg off, lined up: no turn. From %s", Math.abs(off), from));
         } else if (!CAMERA_TURNS || Math.abs(off - slant) > AIM_MAX) {
             note(String.format("  aim: %.1f deg off, no turn (%s). From %s", Math.abs(off),
                     !CAMERA_TURNS ? "CAMERA_TURNS off" : "too far off to be right", from));
         } else {
             turnTo(heading + off, AIM_TURN_TIME, true);  // its front is on a wall: see turnTo
             note(String.format("  aim: turned %.1f %s. From %s", Math.abs(off), off > 0 ? "LEFT" : "RIGHT", from));
+            return true;
         }
+        return false;
+    }
+
+    /** Degrees to turn LEFT so the launcher points at that CELL, going by odometry alone. */
+    double odometryAim(int which) {
+        double[] cellXY = which == UP_NEAR ? NEAR_CELL_XY : FAR_CELL_XY;
+        return wrapDegrees(Math.toDegrees(Math.atan2(cellXY[1] - posY, cellXY[0] - posX)) + 180 - heading) + AIM_TRIM;
+    }
+
+    /**
+     * First look, robot exactly as the drive team lined it up: the angle the camera sees the CELL at,
+     * beyond what the start spot itself gives, is the camera's own error. Remembered, and taken off
+     * every later aim. Needs 2 tags of the CELL straight behind, and an angle small enough to be a mount error.
+     */
+    void learnCameraTrim(int which) {
+        if (!LEARN_CAMERA_TRIM) {
+            return;
+        }
+        CellLook c = cellLook(which == UP_NEAR ? nearCellIndex() : farCellIndex());
+        if (c.tags < 2 || c.behind > FAR_CELL) {
+            note("  camera trim: that CELL's tags not seen well at START: the camera's angles are used as they are");
+            return;
+        }
+        double seen = Math.toDegrees(Math.atan2(c.right, c.behind)) - (odometryAim(which) - AIM_TRIM);
+        if (Math.abs(seen) > AIM_MAX) {
+            note(String.format("  camera trim: the camera sees the CELL %.1f deg off at START: too much for a mount error, not used", seen));
+            return;
+        }
+        camTrim = seen;
+        note(String.format("  camera trim: lined up at START the camera sees the CELL %+.1f deg off: taken off every later aim", seen));
     }
 
     /**
@@ -2253,9 +2775,9 @@ public class Auto6 extends LinearOpMode {
             return "OK: our " + alliance + " HIVE in view (" + ours + " tags)";
         }
         int want = startSpot == NEAR ? nearCellIndex() : farCellIndex();
-        if (straight == -1) return "no CELL straight behind: is the robot on the " + SPOT_NAMES[startSpot].toLowerCase() + "?";
+        if (straight == -1) return "no CELL straight behind: is the robot on the " + spotName(startSpot) + "?";
         if (straight == want) {
-            return String.format("OK: %s straight behind, %.0f in.: matches %s, %s", CELLS[straight], nearest, alliance, SPOT_NAMES[startSpot]);
+            return String.format("OK: %s straight behind, %.0f in.: matches %s, %s", CELLS[straight], nearest, alliance, spotName(startSpot));
         }
         boolean otherAlliance = straight != nearCellIndex() && straight != farCellIndex();
         return "WARNING: " + CELLS[straight] + " is straight behind. "
@@ -2326,6 +2848,7 @@ public class Auto6 extends LinearOpMode {
         if (!pinSynced) {
             pinTurn = heading - h;  // the first good reading (or good again after a bad patch): carry on from our heading now
         }
+        pinHBefore = pinSynced ? pinH : h;
         pinX = x;
         pinY = y;
         pinH = h;
@@ -2369,25 +2892,33 @@ public class Auto6 extends LinearOpMode {
 
         // THE PINPOINT
         double[] pinMoved = readPinpoint();
+        podSeen = pinMoved != null;
+        podStepF = podStepL = 0;
         if (pinMoved != null) {
+            double pa = Math.toRadians(pinHBefore + wrapDegrees(pinH - pinHBefore) / 2);
+            podStepF = pinMoved[0] * Math.cos(pa) + pinMoved[1] * Math.sin(pa);
+            podStepL = -pinMoved[0] * Math.sin(pa) + pinMoved[1] * Math.cos(pa);
             checkPods(pinMoved, forward, sideways);
         }
-        boolean pin = pinMoved != null && !pinpointOff;
+        boolean pin = usePinpoint && pinMoved != null && !pinpointOff;  // not picked (CROSS): read and logged, moves nothing
 
-        // THE CONTROL HUB IMU: the heading when the Pinpoint can't; a spare, read now and then, when it can.
-        if (imu != null && (!pin || imuTimer.seconds() >= HUB_IMU_EVERY)) {
+        // THE CONTROL HUB IMU: the heading on the wheels, and with the Pinpoint too when PINPOINT_HEADING_FROM_HUB
+        // (the pods then only say how far); else a spare, read now and then.
+        double headingBefore = heading;
+        boolean hubLeads = !pin || PINPOINT_HEADING_FROM_HUB;  // the hub IMU is the heading, if it works
+        if (imu != null && (hubLeads || imuTimer.seconds() >= HUB_IMU_EVERY)) {
             imuTimer.reset();
             YawPitchRollAngles angles = imu.getRobotYawPitchRollAngles();
             double yaw = angles.getYaw(AngleUnit.DEGREES);
             hubPitch = angles.getPitch(AngleUnit.DEGREES);
             hubRoll = angles.getRoll(AngleUnit.DEGREES);
             boolean hubOnEdge = !(Math.abs(hubPitch) <= HUB_EDGE);
-            if (pin) {
+            if (!hubLeads) {
                 startHeading = pinH + pinTurn - yaw;  // lined up with the Pinpoint, ready to take over without a jump
             } else {
                 heading = startHeading + yaw;
             }
-            if (!pin && yaw == lastYaw && hubPitch == lastPitch && hubRoll == lastRoll) {
+            if (hubLeads && yaw == lastYaw && hubPitch == lastPitch && hubRoll == lastRoll) {
                 imuStuckInches += Math.abs(forward) + Math.abs(sideways);
             } else {
                 imuStuckInches = 0;
@@ -2399,9 +2930,10 @@ public class Auto6 extends LinearOpMode {
                 if (hubOnEdge) {
                     imu = null;
                     imuNote = "Hub isn't mounted the way HUB_LOGO / HUB_USB say: fix them. Heading from the " + (pin ? "Pinpoint" : "wheels");
+                    heading = headingBefore;  // (this reading is not to be trusted either)
                 } else if (imuStuckInches > IMU_STUCK) {
                     imu = null;
-                    imuNote = "IMU has stopped working. Heading from the wheels";
+                    imuNote = "IMU has stopped working. Heading from the " + (pin ? "Pinpoint" : "wheels");
                 } else if (!pin && !turning && Math.abs(wrapDegrees(heading - wheelHeading)) > 25) {
                     wheelHeading = heading;
                     wheelFixes++;
@@ -2411,7 +2943,11 @@ public class Auto6 extends LinearOpMode {
                 imuNote = hubOnEdge ? "WARNING: the hub isn't mounted the way HUB_LOGO / HUB_USB say" : "";
             }
         }
-        if (pin) {
+        hubHeads = pin && PINPOINT_HEADING_FROM_HUB && imu != null;
+        if (hubHeads) {
+            pinTurn = heading - pinH;  // the Pinpoint's own heading lined up with ours, ready to take over without a jump
+            wheelHeading = heading;
+        } else if (pin) {
             heading = pinH + pinTurn;
             wheelHeading = heading;  // the wheels' own heading carries on from here if they have to take over
         } else if (imu == null) {
@@ -2421,10 +2957,22 @@ public class Auto6 extends LinearOpMode {
         double wheelX = forward * Math.cos(h) + sideways * Math.sin(h);  // the wheels' move, "our side"
         double wheelY = forward * Math.sin(h) - sideways * Math.cos(h);
         if (pin && !(turning && TURN_POSITION_FROM_WHEELS)) {
-            // the Pinpoint's move, turned from its numbers into ours
-            double r = Math.toRadians(pinTurn);
-            double moveX = pinMoved[0] * Math.cos(r) - pinMoved[1] * Math.sin(r);
-            double moveY = pinMoved[0] * Math.sin(r) + pinMoved[1] * Math.cos(r);
+            double moveX, moveY;
+            if (hubHeads) {
+                // What the pods rolled, forward and to the left: the Pinpoint's move turned back by ITS heading
+                // (the middle of this reading and the last). Then laid along OUR heading, the hub IMU's.
+                double a = Math.toRadians(pinHBefore + wrapDegrees(pinH - pinHBefore) / 2);
+                double podF = pinMoved[0] * Math.cos(a) + pinMoved[1] * Math.sin(a);
+                double podL = -pinMoved[0] * Math.sin(a) + pinMoved[1] * Math.cos(a);
+                double m = Math.toRadians(headingBefore + wrapDegrees(heading - headingBefore) / 2);
+                moveX = podF * Math.cos(m) - podL * Math.sin(m);
+                moveY = podF * Math.sin(m) + podL * Math.cos(m);
+            } else {
+                // the Pinpoint's move, turned from its numbers into ours
+                double r = Math.toRadians(pinTurn);
+                moveX = pinMoved[0] * Math.cos(r) - pinMoved[1] * Math.sin(r);
+                moveY = pinMoved[0] * Math.sin(r) + pinMoved[1] * Math.cos(r);
+            }
             posX += moveX;
             posY += moveY;
             pinErrX += moveX - wheelX;
@@ -2465,8 +3013,8 @@ public class Auto6 extends LinearOpMode {
         wheelLeft += Math.abs(left);
         if (Math.abs(forward) > 0.02) podFwdAgree += podF * Math.signum(forward);
         if (Math.abs(left) > 0.02) podLeftAgree += podL * Math.signum(left);
-        if (pinpointOff || !opModeIsActive()) {
-            return;
+        if (pinpointOff || !usePinpoint || !opModeIsActive()) {
+            return;  // (not picked: the pods / wheels numbers are still kept for the screen, nothing is switched)
         }
         String why = "";
         if (wheelFwd > POD_CHECK && podFwdAgree < -0.5 * podFwd) {
@@ -2506,10 +3054,14 @@ public class Auto6 extends LinearOpMode {
         if (pinpoint == null) {
             return "WHEELS + IMU (" + pinNote + ")";
         }
+        if (!usePinpoint) {
+            return String.format(Locale.US, "WHEEL ENCODERS + hub IMU (the CROSS pick). Pinpoint %s, not used", pinStatus);
+        }
         if (pinpointOff) {
             return "WHEELS + IMU: " + pinNote;
         }
-        return String.format(Locale.US, "PINPOINT %s, %.0f readings a second%s", pinStatus, pinpoint.getFrequency(),
+        return String.format(Locale.US, "PINPOINT pods%s %s, %.0f readings a second%s",
+                PINPOINT_HEADING_FROM_HUB && imu != null ? " + hub IMU heading" : " + its own heading", pinStatus, pinpoint.getFrequency(),
                 usingPinpoint || !opModeIsActive() ? "" : " (not answering: wheels for now)");
     }
 
@@ -2545,7 +3097,10 @@ public class Auto6 extends LinearOpMode {
         intake = hardwareMap.get(DcMotor.class, "mainmotorintake");
         leftFeeder = hardwareMap.get(CRServo.class, "leftfeeder");
         rightFeeder = hardwareMap.get(CRServo.class, "rightfeeder");
-        rightFeeder.setDirection(DcMotorSimple.Direction.REVERSE);
+        // The same directions as TeleOp (2026-12-05, tested on the robot after the servos were set to
+        // continuous mode): left REVERSE, right FORWARD. Auto5's (left FORWARD, right REVERSE) ran both backward.
+        leftFeeder.setDirection(LEFT_FEEDER);
+        rightFeeder.setDirection(RIGHT_FEEDER);
         siphon = hardwareMap.get(CRServo.class, "servosiphon");
         siphon.setDirection(DcMotorSimple.Direction.REVERSE);
         // The flywheel is "turret" in the older configuration and "flywheel" in the newer one: either works.
@@ -2589,6 +3144,11 @@ public class Auto6 extends LinearOpMode {
         }
 
         // THE LIMELIGHT. Not in the configuration: it runs the route blind.
+        if (noCamera()) {
+            limelight = null;
+            cameraNote = "this OpMode never uses the camera";
+            return;
+        }
         limelight = hardwareMap.tryGet(Limelight3A.class, CAMERA_NAME);
         if (limelight == null) {
             cameraNote = "no \"" + CAMERA_NAME + "\" in the Robot Configuration: it runs the route blind";
@@ -2705,14 +3265,26 @@ public class Auto6 extends LinearOpMode {
 
     // ================================================================ THE PICKS
 
-    /** INIT: CIRCLE (b) / TRIANGLE (y) alliance, dpad down / up start spot, SQUARE (x) which CELL is up. Either gamepad. */
+    /**
+     * INIT: CIRCLE (b) / TRIANGLE (y) alliance, dpad up or down flips the start spot (AUDIENCE wall /
+     * OPPOSITE wall), SQUARE (x) which CELL is up, CROSS (a, the X button of a PlayStation-style pad)
+     * wheel encoders / Pinpoint. Either gamepad. The wall picks stay as picked when the alliance changes.
+     */
     void readPicks() {
         boolean moved = false;
         if (gamepad1.bWasPressed() | gamepad2.bWasPressed()) { blue = false; moved = true; }  // b = CIRCLE. Single | so both are read
         if (gamepad1.yWasPressed() | gamepad2.yWasPressed()) { blue = true; moved = true; }  // y = TRIANGLE
-        if (gamepad1.dpadDownWasPressed() | gamepad2.dpadDownWasPressed()) { startSpot = NEAR; moved = true; }
-        if (gamepad1.dpadUpWasPressed() | gamepad2.dpadUpWasPressed()) { startSpot = FAR; moved = true; }
-        if (gamepad1.xWasPressed() | gamepad2.xWasPressed()) { upPick = (upPick + 1) % 3; }  // x = SQUARE
+        // Either dpad button flips the spot. (Before, down only meant the spot it starts on, so the
+        // first press of down changed nothing on the screen.)
+        if (gamepad1.dpadDownWasPressed() | gamepad2.dpadDownWasPressed()
+                | gamepad1.dpadUpWasPressed() | gamepad2.dpadUpWasPressed()) {
+            startAtAudience = !startAtAudience;
+            moved = true;
+        }
+        if (gamepad1.xWasPressed() | gamepad2.xWasPressed()) { squarePick = (squarePick + 1) % 3; }  // x = SQUARE
+        startSpot = startAtAudience != blue ? NEAR : FAR;  // red's NEAR wall is the audience wall, blue's FAR wall is
+        upPick = squarePick == 0 ? PICK_CAMERA : (squarePick == 1) != blue ? PICK_NEAR : PICK_FAR;
+        if (gamepad1.aWasPressed() | gamepad2.aWasPressed()) { usePinpoint = !usePinpoint; moved = true; }  // a = CROSS
         if (moved) {
             startOdometry(spotPose(startSpot));  // the robot is on the new spot now
         }
@@ -2736,22 +3308,61 @@ public class Auto6 extends LinearOpMode {
         String upWhy = upPick == PICK_NEAR || upPick == PICK_FAR ? "driver's pick (SQUARE)"
                 : !CAMERA_DECIDES ? "CAMERA_DECIDES is off: normal setup"
                 : cameraUp != UP_UNKNOWN ? "the camera sees it" : "camera can't tell: normal setup";
-        List<PlanStep> plan = planFor(startSpot, up);
-        telemetry.addLine("######## AUTO6 LIMELIGHT + PINPOINT ########");
-        telemetry.addLine(String.format(">> %s  |  %s %s  |  %s <<", alliance, SPOT_NAMES[startSpot], tile(blue, startSpot), UP_NAMES[up]));
-        showMap(plan, up);  // right under the picks: the first thing to check
-        telemetry.addLine("   CIRCLE red / TRIANGLE blue    dpad: down NEAR spot, up FAR spot");
-        telemetry.addLine("   SQUARE up CELL: " + (upPick == PICK_CAMERA ? "[CAMERA] near  far" : upPick == PICK_NEAR ? " camera [NEAR] far" : " camera  near [FAR]")
-                + "   (" + upWhy + ")");
-        telemetry.addLine("CHECK: robot on tile " + tile(blue, startSpot) + ", front on " + wallName(blue, startSpot)
-                + ", back to the " + alliance + " HIVE");
-        StringBuilder words = new StringBuilder();
+        if (shownPlan == null || shownPlanKey != startSpot * 10 + up) {  // planning the routes takes a moment: once per pick
+            shownPlan = planFor(startSpot, up, !noCamera(), staysHere());
+            shownPlanKey = startSpot * 10 + up;
+            previewClock.reset();  // a new plan: the preview starts again from the start spot
+        }
+        List<PlanStep> plan = shownPlan;
         double total = 0;
         for (PlanStep s : plan) {
-            words.append(words.length() > 0 ? " > " : "").append(s.word);
             total += s.seconds;
         }
+        double[] preview = null;  // where the preview marker is: {x, y, step number}
+        double previewAt = 0;     // seconds into the plan
+        if (PREVIEW_ROUTE && !plan.isEmpty()) {
+            double loop = total / PREVIEW_SPEED + PREVIEW_PAUSE;
+            previewAt = Math.min(total, (previewClock.seconds() % loop) * PREVIEW_SPEED);
+            preview = planPose(plan, spotPose(startSpot)[0], spotPose(startSpot)[1], previewAt);
+        }
+        // The title names what the position comes from right now: the CROSS pick, or the wheel encoders
+        // when the Pinpoint is picked but missing or switched off.
+        telemetry.addLine("######## " + title() + " + "
+                + (usePinpoint && pinpoint != null && !pinpointOff ? "PINPOINT" : "WHEEL ENCODERS") + " ########");
+        telemetry.addLine(String.format(">> %s  |  %s %s  |  %s <<", alliance, spotName(startSpot), tile(blue, startSpot), upName(up)));
+        showMap(plan, up, preview);  // right under the picks: the first thing to check
+        if (preview != null) {
+            telemetry.addLine(String.format(Locale.US, "@ preview of the plan: %4.1f s of %.1f   now: %s",
+                    previewAt, total, planWord(plan.get((int) preview[2]).word)));
+        }
+        telemetry.addLine("   CIRCLE red / TRIANGLE blue");
+        telemetry.addLine("   DPAD up or down start: " + (startAtAudience ? "[AUDIENCE WALL]  opposite wall" : " audience wall  [OPPOSITE WALL]"));
+        telemetry.addLine("   CROSS (X) position by: " + (usePinpoint ? " wheel encoders  [PINPOINT]" : "[WHEEL ENCODERS]  pinpoint")
+                + (usePinpoint && pinpoint == null ? "   (NO pinpoint in the configuration: wheel encoders)" : ""));
+        telemetry.addLine("   SQUARE up CELL: " + (squarePick == 0 ? "[CAMERA] audience  opposite" : squarePick == 1 ? " camera [AUDIENCE] opposite" : " camera  audience [OPPOSITE]")
+                + "   (" + upWhy + ")");
+        telemetry.addLine("CHECK: robot on tile " + tile(blue, startSpot) + ", front FLAT on " + wallName(blue, startSpot)
+                + ", back to the " + alliance + " HIVE");
+        if (TRUST_START) {
+            telemetry.addLine("       launcher pointing at the CELL: the first shots go from exactly here, no aiming");
+        }
+        StringBuilder words = new StringBuilder();
+        for (int i = 0; i < plan.size(); i++) {
+            String word = planWord(plan.get(i).word);
+            words.append(i > 0 ? " > " : "").append(preview != null && i == (int) preview[2] ? "[" + word + "]" : word);
+        }
         telemetry.addLine(String.format("PLAN: %s (about %.1f s)", words, total));
+        if (noCamera()) {
+            telemetry.addLine(staysHere() ? "NO CAMERA: it shoots only the " + wallWord(up) + " CELL, never crosses to shoot, HIVE taken as never tipped"
+                    : "NO CAMERA: it shoots the " + wallWord(up) + " CELL every time and takes the HIVE as never tipped");
+        } else if (SHOOT_NEEDS_TAG && startSpot != SIDE) {
+            String cellName = wallWord(startSpot);
+            telemetry.addLine(limelight == null ? "!! NO LIMELIGHT: it will NOT SHOOT at all (it only shoots at a CELL whose tag it sees)"
+                    : initCellTags > 0 ? "SHOOT: it sees " + initCellTags + " of the " + cellName + " CELL's 4 tags: it will shoot from here"
+                    : initCellTags == 0 ? "!! NO tag of the " + cellName + " CELL in view: it will NOT shoot from here, it goes to the other CELL."
+                            + " If this CELL is UP: turn the robot's back to it"
+                    : "!! no pictures from the camera yet: without them it will NOT shoot");
+        }
         telemetry.addData("Camera", limelight == null ? cameraNote : initCheck);
         if (limelight != null) {
             telemetry.addData("Limelight", cameraLine());
@@ -2761,8 +3372,11 @@ public class Auto6 extends LinearOpMode {
         telemetry.addData("Odometry", odometryLine());
         if (pinpoint != null) {
             // Push the robot by hand in INIT to check the pods (as in Pinpoint Test): forward = X up, to its left = Y up.
+            // The Pinpoint's raw counters ignore setEncoderDirections (only its position uses it), so the
+            // direction settings are applied here.
             telemetry.addData("Pods", "X %d  Y %d (push it forward: X goes up; to its left: Y goes up)",
-                    pinpoint.getEncoderX(), pinpoint.getEncoderY());
+                    pinpoint.getEncoderX() * (X_POD_DIRECTION == GoBildaPinpointDriver.EncoderDirection.REVERSED ? -1 : 1),
+                    pinpoint.getEncoderY() * (Y_POD_DIRECTION == GoBildaPinpointDriver.EncoderDirection.REVERSED ? -1 : 1));
         }
         telemetry.addData("Turret", turretNote);
         if (!imuNote.isEmpty()) {
@@ -2775,11 +3389,11 @@ public class Auto6 extends LinearOpMode {
 
     void show(String now) {
         telemetry.addLine(String.format(">> %s  |  started %s %s  |  up pick %s  |  %.1f s left <<", blue ? "BLUE" : "RED",
-                SPOT_NAMES[startSpot], tile(blue, startSpot), upPick == PICK_NEAR ? "NEAR" : upPick == PICK_FAR ? "FAR" : "CAMERA", timeLeft()));
-        showMap(null, upBelief);
+                spotName(startSpot), tile(blue, startSpot), pickName(), timeLeft()));
+        showMap(null, upBelief, null);
         telemetry.addData("Step", doing);
         telemetry.addData("Doing", now);
-        telemetry.addData("Thinks", "%s (%s), holds %d, TIPS so far %d", UP_NAMES[upBelief], upFrom, held, tips);
+        telemetry.addData("Thinks", "%s (%s), holds %d, TIPS so far %d", upName(upBelief), upFrom, held, tips);
         for (String n : lookNotes) {
             telemetry.addLine("  " + n);
         }
@@ -2793,7 +3407,7 @@ public class Auto6 extends LinearOpMode {
             telemetry.addLine("  " + fixNote);
         }
         telemetry.addData("Heading", "from the %s   hub IMU %s   hub tilt %+.0f %+.0f",
-                usingPinpoint ? "Pinpoint" : imu != null ? "hub IMU" : "wheels", imu != null ? String.format(Locale.US, "says %+5.1f",
+                usingPinpoint && !hubHeads ? "Pinpoint" : imu != null ? "hub IMU" : "wheels", imu != null ? String.format(Locale.US, "says %+5.1f",
                         wrapDegrees(startHeading + lastYaw)) : "OFF", hubPitch, hubRoll);
         if (!imuNote.isEmpty()) {
             telemetry.addLine("  " + imuNote);
@@ -2839,10 +3453,53 @@ public class Auto6 extends LinearOpMode {
         map[cell[0]][cell[1]] = symbol;
     }
 
-    void showMap(List<PlanStep> plan, int up) {
-        for (String line : mapLines(blue, plan, plan == null ? been : null, up, posX, posY, heading)) {
+    void showMap(List<PlanStep> plan, int up, double[] preview) {
+        for (String line : mapLines(blue, plan, plan == null ? been : null, up, posX, posY, heading, preview)) {
             telemetry.addLine(line);
         }
+    }
+
+    /**
+     * Where the plan has the robot t seconds into AUTO: {x, y, step number}, in "our side" inches. A
+     * step with lines is driven at one speed over its T_ time; a step without any (a volley, LEAVE)
+     * stays where the step before it ended. Only for the preview on the INIT screen.
+     */
+    static double[] planPose(List<PlanStep> plan, double startX, double startY, double t) {
+        double x = startX, y = startY, from = 0;
+        for (int i = 0; i < plan.size(); i++) {
+            PlanStep s = plan.get(i);
+            boolean now = t < from + s.seconds || i == plan.size() - 1;
+            double length = 0;
+            for (double[][] path : s.paths) {
+                for (int k = 1; k < path.length; k++) {
+                    length += Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]);
+                }
+            }
+            if (now && length > 0) {
+                double left = Range.clip((t - from) / Math.max(0.1, s.seconds), 0, 1) * length;
+                for (double[][] path : s.paths) {
+                    for (int k = 1; k < path.length; k++) {
+                        double piece = Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]);
+                        if (left <= piece && piece > 0) {
+                            return new double[] {path[k - 1][0] + (path[k][0] - path[k - 1][0]) * left / piece,
+                                    path[k - 1][1] + (path[k][1] - path[k - 1][1]) * left / piece, i};
+                        }
+                        left -= piece;
+                    }
+                }
+            }
+            for (double[][] path : s.paths) {  // where this step ends
+                if (path.length > 0) {
+                    x = path[path.length - 1][0];
+                    y = path[path.length - 1][1];
+                }
+            }
+            if (now) {
+                return new double[] {x, y, i};
+            }
+            from += s.seconds;
+        }
+        return new double[] {x, y, Math.max(0, plan.size() - 1)};
     }
 
     /**
@@ -2850,6 +3507,12 @@ public class Auto6 extends LinearOpMode {
      * so far (during AUTO). up = which of our CELLs to show up. The robot is at x, y, facing h.
      */
     static List<String> mapLines(boolean blue, List<PlanStep> plan, boolean[][] been, int up, double x, double y, double h) {
+        return mapLines(blue, plan, been, up, x, y, h, null);
+    }
+
+    /** The same, with preview = {x, y} of the marker that drives the planned route in INIT (null: none). */
+    static List<String> mapLines(boolean blue, List<PlanStep> plan, boolean[][] been, int up, double x, double y, double h,
+                                 double[] preview) {
         char[][] map = new char[MAP_ROWS][MAP_COLS];
         for (char[] row : map) {
             java.util.Arrays.fill(row, ' ');
@@ -2881,9 +3544,12 @@ public class Auto6 extends LinearOpMode {
             mark(map, blue, 144 - NEAR_CELL_XY[0] + dx, FAR_CELL_XY[1], 'h');
         }
         mark(map, blue, 10, 2, 'G');                       // our GARDEN corner
-        mark(map, blue, PARK_SPOT[0], PARK_SPOT[1], 'L');  // where it parks (LOADING ZONE guess)
-        mark(map, blue, NEAR_SPOT[0], NEAR_SPOT[1], 'N');
-        mark(map, blue, FAR_SPOT[0], FAR_SPOT[1], 'F');
+        mark(map, blue, 5, 108, 'L');                      // the LOADING ZONE (tile A5 / F2): it parks with its side in it
+        mark(map, blue, NEAR_SPOT[0], NEAR_SPOT[1], blue ? 'O' : 'A');  // A = the spot on the Audience wall, O = on the Opposite wall
+        mark(map, blue, FAR_SPOT[0], FAR_SPOT[1], blue ? 'A' : 'O');
+        if (preview != null) {
+            mark(map, blue, preview[0], Math.max(1, Math.min(143, preview[1])), '@');
+        }
         // The robot: an arrow pointing where its FRONT (intake) faces, as the audience sees it.
         double a = wrapDegrees(h + (blue ? 180 : 0));  // 90 = toward the top of the drawing
         mark(map, blue, x, y, Math.abs(a) <= 45 ? '>' : Math.abs(a) >= 135 ? '<' : a > 0 ? '^' : 'v');
@@ -2903,9 +3569,9 @@ public class Auto6 extends LinearOpMode {
             lines.add("R|" + new String(row) + "|B");
         }
         lines.add(bottom.append('+').toString());
-        lines.add("R red wall  B blue wall  " + (blue ? "BLUE" : "RED") + " = us   N F start spots");
+        lines.add("R red wall  B blue wall  " + (blue ? "BLUE" : "RED") + " = us   A O start spots");
         lines.add("^ robot (points where the intake faces)  U/d our CELL up/down");
-        lines.add("h their HIVE  G GARDEN  L park  " + (plan != null ? ". route" : "o driven"));
+        lines.add("h their HIVE  G GARDEN  L park  " + (plan == null ? "o driven" : preview != null ? ". route  @ preview" : ". route"));
         return lines;
     }
 }

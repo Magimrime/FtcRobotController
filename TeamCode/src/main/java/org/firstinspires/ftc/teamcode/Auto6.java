@@ -224,7 +224,7 @@ public class Auto6 extends LinearOpMode {
     // THE GARDEN (Auto3's spots): in front of the corner, then one line into the corner of our alliance
     // wall and the near wall (a spot past the walls on purpose: the walls stop the robot). Pressed
     // there, it knows its X AND its Y again (ROBOT_SIDE from the alliance wall, ROBOT_HALF from the near wall).
-    static final double[] GARDEN_FRONT = {12, 18.5}, GARDEN_CORNER = {4, -6.5};
+    static final double[] GARDEN_FRONT = {12, 18.5}, GARDEN_CORNER = {12, -6.5};  // straight at the wall from GARDEN_FRONT (was {4, -6.5}, a diagonal: see GARDEN_SLIDE)
     // BACK FROM THE GARDEN: the X (inches from our alliance wall) it goes into the near wall at to
     // shoot. First 60 = the start spot. Jin, 2026-11-24: it went back toward the middle too far, so 52;
     // from 52 the near CELL (X 59) is 7 in. to the side, so before the 2nd volley it turned about
@@ -451,7 +451,15 @@ public class Auto6 extends LinearOpMode {
     // the Pinpoint picked, only when odometry agrees within GARDEN_X_TRUST in. No pods: as before, but with
     // the stronger sideways push.
     static final double GARDEN_HOLD = 0.15, GARDEN_SLIDE = 0.5, GARDEN_SLIDE_MAX = 2.5;
-    static final double GARDEN_STILL = 0.3, GARDEN_STILL_IN = 0.2, GARDEN_X_TRUST = 6;
+    // Logs 18 / 19 also show why it met the wall early: on that diagonal (0.9 forward, 0.3 right) this robot does
+    // not go right at all (the pods: 0.5 and 5.4 in. to its LEFT), while a near-pure strafe does 29 in/s at 0.73.
+    // So it now drives STRAIGHT at the wall (GARDEN_CORNER has GARDEN_FRONT's X) and all the sideways is the slide.
+    // "Stopped" = the pods' NET sideways move in a GARDEN_STILL window is under GARDEN_STILL_IN (stuck on the
+    // wall they still jiggled 0.6 to 3 in. a window in total, but net under 0.2 after 0.6 s), with at least
+    // GARDEN_STILL_READS Pinpoint readings in the window. Time up while still sliding: X = where the slide
+    // began minus what the pods slid, never beyond the wall.
+    static final double GARDEN_STILL = 0.3, GARDEN_STILL_IN = 0.3, GARDEN_X_TRUST = 6;
+    static final int GARDEN_STILL_READS = 5;
     // THE CAMERA MOVED (Auto5's run 4: after ramming the GARDEN corner the webcam pointed lower; the tags it
     // knew all looked ~9 in. higher, even blue's, and it took that as our CELL going down). The heights
     // of every tag seen from a shooting spot are remembered; if, from that spot again, the tags of
@@ -1476,19 +1484,23 @@ public class Auto6 extends LinearOpMode {
                 GARDEN_PRESS, GARDEN_PRESS + (pods ? GARDEN_SLIDE_MAX : 0)));
         pressing = true;
         boolean stopped = false;
-        double slid = 0, windowMove = 0;
+        double slid = 0, windowMove = 0, slideFromX = posX;
+        int windowReads = 0;
         ElapsedTime window = new ElapsedTime();
         while (opModeIsActive() && timer.seconds() < GARDEN_PRESS + (pods && !stopped ? GARDEN_SLIDE_MAX : 0)) {
             updateOdometry();
             if (pods && podSeen) {
                 slid -= podStepL;  // toward our alliance wall = to the robot's right
-                windowMove += Math.abs(podStepL) + Math.abs(podStepF);
+                windowMove += podStepL;  // net: jiggling on the spot adds up to nothing
+                windowReads++;
             }
             if (window.seconds() >= GARDEN_STILL) {
-                if (pods && windowMove < GARDEN_STILL_IN && timer.seconds() > 2 * GARDEN_STILL) {
-                    stopped = true;  // the pods don't move any more: it is in the corner (or stuck)
+                if (pods && windowReads >= GARDEN_STILL_READS && Math.abs(windowMove) < GARDEN_STILL_IN
+                        && timer.seconds() > 2 * GARDEN_STILL) {
+                    stopped = true;  // the pods don't get any further sideways: it is in the corner (or stuck)
                 }
                 windowMove = 0;
+                windowReads = 0;
                 window.reset();
             }
             // forward = a light hold on the near wall, right = the slide toward our alliance wall (the corner), holding the heading
@@ -1506,6 +1518,9 @@ public class Auto6 extends LinearOpMode {
             note(String.format(Locale.US, "GARDEN corner: odometry reset to the corner%s",
                     pods ? String.format(Locale.US, " (slid %.1f in. along the wall, then stopped)", slid) : " (no pods to check it)"));
         } else {
+            if (!stopped) {
+                posX = Math.max(ROBOT_SIDE, slideFromX - slid);  // the wheels spun on the wall: the pods say how far it slid
+            }
             planX = posX;
             pinErrY = 0;
             note(String.format(Locale.US, "GARDEN: on the near wall, but %s: X kept at %.1f, only Y reset (slid %.1f in.)",

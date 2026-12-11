@@ -1,5 +1,7 @@
 # Auto6 Limelight: operation manual
 
+> **Auto7 No Camera** (2026-12-10) is the same OpMode without the Limelight: pick **Auto7 No Camera** on the Driver Station instead of Auto6 Limelight. Same buttons in INIT, same routes, same settings (they live in Auto6.java), same run log. It never looks at the HIVE, never refuses a shot for a missing tag, and does no tip check: after every volley it takes the HIVE as **not tipped**, so it shoots, collects the GARDEN and shoots the **same CELL** again if the time allows. Which CELL is up comes from the SQUARE pick only (nothing picked = the CELL at your own GARDEN's wall). If a volley really tips the HIVE, the next volley goes at a CELL that is down.
+
 ## Quick start (1 minute)
 
 For a driver who has never run it. The same steps are on the one-page card below: share the image

@@ -205,7 +205,7 @@ public class SimContext {
     private void planPresses() {
         List<String> list = new ArrayList<>();
         String op = scenario.opmode;
-        if (op.equals("Auto6")) {
+        if (op.equals("Auto6") || op.equals("Auto7")) {
             // Auto6's picks go by WALL, the same for red and blue: the dpad flips AUDIENCE wall (the default) /
             // OPPOSITE wall, SQUARE goes CAMERA -> AUDIENCE-wall CELL -> OPPOSITE-wall CELL. Our "near" wall
             // (the GARDEN's) is red's audience wall and blue's opposite wall.

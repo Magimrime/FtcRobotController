@@ -843,6 +843,21 @@ public class Auto6 extends LinearOpMode {
         return AUTO_SECONDS - match.seconds();
     }
 
+    /**
+     * Auto7 ("Auto7 No Camera", Jin 2026-12-10) is this same OpMode with these two answers changed:
+     * it never asks for the Limelight (so no look, no "no tag no shot", no tip check), and it takes
+     * the HIVE as NOT tipped after every volley: the CELL it shot at stays the one that is up, so it
+     * collects the GARDEN and shoots the same CELL again whenever that fits in the time.
+     */
+    protected boolean noCamera() {
+        return false;
+    }
+
+    /** The name on the screens' title line. */
+    protected String title() {
+        return "AUTO6 LIMELIGHT";
+    }
+
     /** Which CELL it assumes is up at START: the driver's SQUARE pick, else the camera's, else the normal setup. */
     int startUp() {
         if (upPick == PICK_NEAR) return UP_NEAR;
@@ -865,6 +880,11 @@ public class Auto6 extends LinearOpMode {
 
     /** The whole plan for these picks, pretending every volley tips the HIVE and every step takes its T_ time. */
     static List<PlanStep> planFor(int start, int up) {
+        return planFor(start, up, true);
+    }
+
+    /** tips false (Auto7): the plan with the HIVE never tipping, the same CELL up all the way. */
+    static List<PlanStep> planFor(int start, int up, boolean tips) {
         List<PlanStep> plan = new ArrayList<>();
         int spot = start, held = 4;
         boolean garden = false, crossed = false;
@@ -883,7 +903,9 @@ public class Auto6 extends LinearOpMode {
                 s = new PlanStep(spot == NEAR ? "shoot near" : "shoot far", t < 1 ? T_FIRST_SHOT : T_SHOT);
                 held = 0;
                 crossed = false;
-                up = up == UP_NEAR ? UP_FAR : UP_NEAR;  // pretend it tipped
+                if (tips) {
+                    up = up == UP_NEAR ? UP_FAR : UP_NEAR;  // pretend it tipped
+                }
             } else if (a == Act.CROSS) {
                 s = spot == NEAR ? new PlanStep("cross", T_CROSS, route(NEAR_SPOT, NEAR_CORNER, FAR_STAGE, FAR_SPOT))
                         : new PlanStep("cross", T_CROSS, route(FAR_SPOT, FAR_CORNER, NEAR_STAGE, NEAR_WALL));
@@ -1472,7 +1494,7 @@ public class Auto6 extends LinearOpMode {
         step("look, shoot the " + cell + " CELL");
         double pathHeading = planHeading;
         ElapsedTime timer = new ElapsedTime();
-        if (limelight == null && SHOOT_NEEDS_TAG) {
+        if (limelight == null && SHOOT_NEEDS_TAG && !noCamera()) {
             note("  no Limelight: it can't see the " + cell + " CELL's tags, so NO SHOT (SHOOT_NEEDS_TAG)");
             stopShooting = true;
             return;
@@ -1602,6 +1624,12 @@ public class Auto6 extends LinearOpMode {
      */
     void tipCheck(int shotAt) {
         int other = shotAt == UP_NEAR ? UP_FAR : UP_NEAR;
+        if (noCamera()) {
+            upBelief = shotAt;  // Jin: no camera, always take the HIVE as not tipped
+            upFrom = "no camera: the HIVE is taken as NOT tipped";
+            note("tip check: none (no camera), the HIVE is taken as NOT TIPPED");
+            return;
+        }
         if (!fits(timeLeft(), T_TIP_CHECK)) {
             // The last volley of AUTO: whatever the answer, nothing but backing off the wall fits after it.
             upBelief = other;
@@ -3028,6 +3056,11 @@ public class Auto6 extends LinearOpMode {
         }
 
         // THE LIMELIGHT. Not in the configuration: it runs the route blind.
+        if (noCamera()) {
+            limelight = null;
+            cameraNote = "this OpMode never uses the camera";
+            return;
+        }
         limelight = hardwareMap.tryGet(Limelight3A.class, CAMERA_NAME);
         if (limelight == null) {
             cameraNote = "no \"" + CAMERA_NAME + "\" in the Robot Configuration: it runs the route blind";
@@ -3188,7 +3221,7 @@ public class Auto6 extends LinearOpMode {
                 : !CAMERA_DECIDES ? "CAMERA_DECIDES is off: normal setup"
                 : cameraUp != UP_UNKNOWN ? "the camera sees it" : "camera can't tell: normal setup";
         if (shownPlan == null || shownPlanKey != startSpot * 10 + up) {  // planning the routes takes a moment: once per pick
-            shownPlan = planFor(startSpot, up);
+            shownPlan = planFor(startSpot, up, !noCamera());
             shownPlanKey = startSpot * 10 + up;
             previewClock.reset();  // a new plan: the preview starts again from the start spot
         }
@@ -3206,7 +3239,7 @@ public class Auto6 extends LinearOpMode {
         }
         // The title names what the position comes from right now: the CROSS pick, or the wheel encoders
         // when the Pinpoint is picked but missing or switched off.
-        telemetry.addLine("######## AUTO6 LIMELIGHT + "
+        telemetry.addLine("######## " + title() + " + "
                 + (usePinpoint && pinpoint != null && !pinpointOff ? "PINPOINT" : "WHEEL ENCODERS") + " ########");
         telemetry.addLine(String.format(">> %s  |  %s %s  |  %s <<", alliance, spotName(startSpot), tile(blue, startSpot), upName(up)));
         showMap(plan, up, preview);  // right under the picks: the first thing to check
@@ -3231,7 +3264,9 @@ public class Auto6 extends LinearOpMode {
             words.append(i > 0 ? " > " : "").append(preview != null && i == (int) preview[2] ? "[" + word + "]" : word);
         }
         telemetry.addLine(String.format("PLAN: %s (about %.1f s)", words, total));
-        if (SHOOT_NEEDS_TAG && startSpot != SIDE) {
+        if (noCamera()) {
+            telemetry.addLine("NO CAMERA: it shoots the " + wallWord(up) + " CELL every time and takes the HIVE as never tipped");
+        } else if (SHOOT_NEEDS_TAG && startSpot != SIDE) {
             String cellName = wallWord(startSpot);
             telemetry.addLine(limelight == null ? "!! NO LIMELIGHT: it will NOT SHOOT at all (it only shoots at a CELL whose tag it sees)"
                     : initCellTags > 0 ? "SHOOT: it sees " + initCellTags + " of the " + cellName + " CELL's 4 tags: it will shoot from here"

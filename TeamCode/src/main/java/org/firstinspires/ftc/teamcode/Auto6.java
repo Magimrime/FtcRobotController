@@ -895,8 +895,9 @@ public class Auto6 extends LinearOpMode {
     }
 
     /**
-     * Auto7: it shoots only the CELL at the wall it starts on and never goes to the other wall to
-     * shoot. That CELL is taken as the one that is up, whatever SQUARE says.
+     * True: it shoots only the CELL at the wall it starts on and never goes to the other wall to
+     * shoot; that CELL is taken as the one that is up, whatever SQUARE says. Nobody uses it now
+     * (Auto7 had it for a few minutes on 2026-12-10, then Jin took it back).
      */
     protected boolean staysHere() {
         return false;
@@ -930,13 +931,17 @@ public class Auto6 extends LinearOpMode {
 
     /** tips false (Auto7): the plan with the HIVE never tipping, the same CELL up all the way. */
     static List<PlanStep> planFor(int start, int up, boolean tips) {
+        return planFor(start, up, tips, false);
+    }
+
+    static List<PlanStep> planFor(int start, int up, boolean tips, boolean stay) {
         List<PlanStep> plan = new ArrayList<>();
         int spot = start, held = 4;
         boolean garden = false, crossed = false;
         double t = 0;
         if (up == UP_UNKNOWN) up = UP_NEAR;
         for (int i = 0; i < 12; i++) {
-            Act a = decide(spot, held, garden, up, AUTO_SECONDS - t, t < 1, crossed, false, !tips);
+            Act a = decide(spot, held, garden, up, AUTO_SECONDS - t, t < 1, crossed, false, stay);
             PlanStep s;
             if (a == Act.FINISH) break;
             if (a == Act.TO_NEAR_SPOT || a == Act.TO_FAR_SPOT) {
@@ -3304,7 +3309,7 @@ public class Auto6 extends LinearOpMode {
                 : !CAMERA_DECIDES ? "CAMERA_DECIDES is off: normal setup"
                 : cameraUp != UP_UNKNOWN ? "the camera sees it" : "camera can't tell: normal setup";
         if (shownPlan == null || shownPlanKey != startSpot * 10 + up) {  // planning the routes takes a moment: once per pick
-            shownPlan = planFor(startSpot, up, !noCamera());
+            shownPlan = planFor(startSpot, up, !noCamera(), staysHere());
             shownPlanKey = startSpot * 10 + up;
             previewClock.reset();  // a new plan: the preview starts again from the start spot
         }
@@ -3348,7 +3353,8 @@ public class Auto6 extends LinearOpMode {
         }
         telemetry.addLine(String.format("PLAN: %s (about %.1f s)", words, total));
         if (noCamera()) {
-            telemetry.addLine("NO CAMERA: it shoots only the " + wallWord(up) + " CELL, never crosses to shoot, HIVE taken as never tipped");
+            telemetry.addLine(staysHere() ? "NO CAMERA: it shoots only the " + wallWord(up) + " CELL, never crosses to shoot, HIVE taken as never tipped"
+                    : "NO CAMERA: it shoots the " + wallWord(up) + " CELL every time and takes the HIVE as never tipped");
         } else if (SHOOT_NEEDS_TAG && startSpot != SIDE) {
             String cellName = wallWord(startSpot);
             telemetry.addLine(limelight == null ? "!! NO LIMELIGHT: it will NOT SHOOT at all (it only shoots at a CELL whose tag it sees)"

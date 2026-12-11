@@ -686,7 +686,7 @@ public class Auto6 extends LinearOpMode {
     // our heading and its heading). So a wall press or a camera fix only changes posX / posY / heading
     // here, and nothing is ever written to the Pinpoint while the robot drives.
     GoBildaPinpointDriver pinpoint;  // null: no "pinpoint" in the configuration: wheels + IMU, as Auto5
-    boolean usePinpoint = PINPOINT_DEFAULT;  // the CROSS pick: true = the Pinpoint says where the robot is, false = the wheel encoders
+    boolean usePinpoint = pinpointFirst();  // the CROSS pick: true = the Pinpoint says where the robot is, false = the wheel encoders
     boolean pinpointOff;     // given up on for the rest of the run (a pod counts the wrong way or not at all)
     boolean usingPinpoint;   // this loop's move came from the Pinpoint (false: from the wheels)
     boolean pinSynced;       // pinX / pinY / pinH hold a good reading to measure the next move from
@@ -778,7 +778,7 @@ public class Auto6 extends LinearOpMode {
 
         // ------------------------------------------------------------ THE PLAN: decide, do, repeat
         while (opModeIsActive()) {
-            Act next = decide(spot, held, gardenUsed, upBelief, timeLeft(), match.seconds() < 1, crossedSinceShot, !crossedBack);
+            Act next = decide(spot, held, gardenUsed, upBelief, timeLeft(), match.seconds() < 1, crossedSinceShot, !crossedBack, staysHere());
             if (next == Act.FINISH || stopShooting) {
                 break;
             }
@@ -828,6 +828,16 @@ public class Auto6 extends LinearOpMode {
      */
     static Act decide(int spot, int held, boolean gardenUsed, int up, double timeLeft, boolean firstShot,
                       boolean crossedSinceShot, boolean mayCrossBack) {
+        return decide(spot, held, gardenUsed, up, timeLeft, firstShot, crossedSinceShot, mayCrossBack, false);
+    }
+
+    /**
+     * stay true (Auto7, Jin 2026-12-10: "no need to go the other end to shoot"): it never drives to
+     * the other wall to shoot. So no crossing with POLLEN on board, and no GARDEN trip unless the
+     * CELL it would shoot afterwards is the one at the GARDEN's wall, where that trip ends.
+     */
+    static Act decide(int spot, int held, boolean gardenUsed, int up, double timeLeft, boolean firstShot,
+                      boolean crossedSinceShot, boolean mayCrossBack, boolean stay) {
         if (up == UP_UNKNOWN) {
             up = UP_NEAR;  // the normal setup
         }
@@ -839,12 +849,12 @@ public class Auto6 extends LinearOpMode {
             if (up == behind) {
                 return fits(timeLeft, (firstShot ? T_FIRST_SHOT : T_SHOT) - T_TIP_CHECK) ? Act.SHOOT : Act.FINISH;
             }
-            if (crossedSinceShot && !mayCrossBack) {
+            if (stay || (crossedSinceShot && !mayCrossBack)) {
                 return Act.FINISH;
             }
             return fits(timeLeft, T_CROSS + T_SHOT - T_TIP_CHECK) ? Act.CROSS : Act.FINISH;
         }
-        if (gardenUsed) {
+        if (gardenUsed || (stay && up != UP_NEAR)) {
             return Act.FINISH;
         }
         return fits(timeLeft, (spot == NEAR ? T_GARDEN : T_CROSS_GARDEN) + T_SHOT - T_TIP_CHECK) ? Act.GARDEN : Act.FINISH;
@@ -879,8 +889,22 @@ public class Auto6 extends LinearOpMode {
         return "AUTO6 LIMELIGHT";
     }
 
+    /** What CROSS shows before anyone presses it. Auto7: the Pinpoint. */
+    protected boolean pinpointFirst() {
+        return PINPOINT_DEFAULT;
+    }
+
+    /**
+     * Auto7: it shoots only the CELL at the wall it starts on and never goes to the other wall to
+     * shoot. That CELL is taken as the one that is up, whatever SQUARE says.
+     */
+    protected boolean staysHere() {
+        return false;
+    }
+
     /** Which CELL it assumes is up at START: the driver's SQUARE pick, else the camera's, else the normal setup. */
     int startUp() {
+        if (staysHere() && startSpot != SIDE) return startSpot == NEAR ? UP_NEAR : UP_FAR;
         if (upPick == PICK_NEAR) return UP_NEAR;
         if (upPick == PICK_FAR) return UP_FAR;
         if (CAMERA_DECIDES && cameraUp != UP_UNKNOWN) return cameraUp;
@@ -912,7 +936,7 @@ public class Auto6 extends LinearOpMode {
         double t = 0;
         if (up == UP_UNKNOWN) up = UP_NEAR;
         for (int i = 0; i < 12; i++) {
-            Act a = decide(spot, held, garden, up, AUTO_SECONDS - t, t < 1, crossed, false);
+            Act a = decide(spot, held, garden, up, AUTO_SECONDS - t, t < 1, crossed, false, !tips);
             PlanStep s;
             if (a == Act.FINISH) break;
             if (a == Act.TO_NEAR_SPOT || a == Act.TO_FAR_SPOT) {
@@ -1511,20 +1535,21 @@ public class Auto6 extends LinearOpMode {
         setIntake(0);
         pressing = false;
         posY = planY = ROBOT_HALF;  // front pressed on the near wall
-        boolean xAgrees = !usingPinpoint || Math.abs(posX - ROBOT_SIDE) <= GARDEN_X_TRUST;
+        // Where the pods put the robot: where the slide began minus what they saw it slide. A stop
+        // short of the corner (a ball wedged on the wall) must not count as the corner, on wheels too.
+        double podX = usingPinpoint ? posX : slideFromX - slid;
+        boolean xAgrees = Math.abs(podX - ROBOT_SIDE) <= GARDEN_X_TRUST;
         if (!pods || (stopped && xAgrees)) {
             posX = planX = ROBOT_SIDE;  // right side pressed on our alliance wall
             pinErrX = pinErrY = 0;
             note(String.format(Locale.US, "GARDEN corner: odometry reset to the corner%s",
                     pods ? String.format(Locale.US, " (slid %.1f in. along the wall, then stopped)", slid) : " (no pods to check it)"));
         } else {
-            if (!stopped) {
-                posX = Math.max(ROBOT_SIDE, slideFromX - slid);  // the wheels spun on the wall: the pods say how far it slid
-            }
+            posX = Math.max(ROBOT_SIDE, podX);  // the wheels spin on the wall: the pods say how far it slid
             planX = posX;
             pinErrY = 0;
             note(String.format(Locale.US, "GARDEN: on the near wall, but %s: X kept at %.1f, only Y reset (slid %.1f in.)",
-                    stopped ? "odometry says it is not in the corner" : "still sliding when the time was up", posX, slid));
+                    stopped ? "the pods say it stopped short of the corner" : "still sliding when the time was up", posX, slid));
         }
         squareHeading(270);
         leaveWall(LEAVE_WALL);
@@ -3323,7 +3348,7 @@ public class Auto6 extends LinearOpMode {
         }
         telemetry.addLine(String.format("PLAN: %s (about %.1f s)", words, total));
         if (noCamera()) {
-            telemetry.addLine("NO CAMERA: it shoots the " + wallWord(up) + " CELL every time and takes the HIVE as never tipped");
+            telemetry.addLine("NO CAMERA: it shoots only the " + wallWord(up) + " CELL, never crosses to shoot, HIVE taken as never tipped");
         } else if (SHOOT_NEEDS_TAG && startSpot != SIDE) {
             String cellName = wallWord(startSpot);
             telemetry.addLine(limelight == null ? "!! NO LIMELIGHT: it will NOT SHOOT at all (it only shoots at a CELL whose tag it sees)"

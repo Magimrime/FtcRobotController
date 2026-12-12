@@ -105,7 +105,7 @@ public class Runner {
     private static final ThreadLocal<ThreadWorkspace> WORKSPACE = ThreadLocal.withInitial(ThreadWorkspace::new);
 
     public static Result run(Scenario s) {
-        if (!s.opmode.equals("Auto5") && !s.opmode.equals("Auto6") && !s.opmode.equals("Auto7")) return runOne(s, Runner.class.getClassLoader());
+        if (!s.opmode.equals("Auto5") && !s.opmode.equals("Auto6") && !s.opmode.equals("Auto7") && !s.opmode.equals("Auto8")) return runOne(s, Runner.class.getClassLoader());
         ThreadWorkspace ws = WORKSPACE.get();
         ws.dir.mkdirs();
         java.io.File[] old = ws.dir.listFiles();
@@ -172,9 +172,22 @@ public class Runner {
         return r;
     }
 
+    static boolean hasField(Class<?> c, String name) {
+        try {
+            c.getDeclaredField(name);
+            return true;
+        } catch (NoSuchFieldException e) {
+            return false;
+        }
+    }
+
     /** Reads (never writes) the OpMode's own odometry fields, as "our side" X, Y, heading. */
     static Supplier<double[]> odometryReader(Object op) {
         Class<?> c = op.getClass();
+        // Auto7 / Auto8 extend Auto6: the fields are declared there
+        while (c.getSuperclass() != null && !hasField(c, "posX") && !hasField(c, "posAhead") && hasField(c.getSuperclass(), "posX")) {
+            c = c.getSuperclass();
+        }
         try {
             Field fx = c.getDeclaredField("posX"), fy = c.getDeclaredField("posY"), fh = c.getDeclaredField("heading");
             fx.setAccessible(true);

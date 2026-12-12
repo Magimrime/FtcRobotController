@@ -38,9 +38,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Two gamepads:
  *   GAMEPAD 1 (the driver) does everything written below: driving, siphon, feeders, intake and
  *     the flywheel speed.
- *   GAMEPAD 2 (the shooter helper) can ONLY change the flywheel speed: triangle +100 RPM,
- *     cross -100 RPM. Its sticks, triggers, bumpers and other buttons do nothing, so the
- *     robot never moves from gamepad 2.
+ *   GAMEPAD 2 (the shooter helper) can ONLY control the flywheel: square turns it off and on,
+ *     triangle +100 RPM, cross -100 RPM. Its sticks, triggers, bumpers and other buttons do
+ *     nothing, so the robot never moves from gamepad 2.
+ *   The flywheel starts spinning at START, so with nobody on gamepad 2 it works as before.
  *
  * The two side feeder servos, the intake motor and the flywheel start spinning at START and run
  * for the whole match. The siphon only turns while R2 (the right trigger) is held, so balls go
@@ -174,7 +175,7 @@ public class TeleOp extends LinearOpMode {
             telemetry.addLine("Ready. Feeders, intake and flywheel start when the match starts.");
             telemetry.addLine("Hold R2 (right trigger) to run the siphon. Triangle / cross changes flywheel speed.");
             telemetry.addLine("L1 flips the feeders' direction. Jams: hold L2 to reverse the intake, hold R1 to reverse the siphon.");
-            telemetry.addLine("Gamepad 2: flywheel speed ONLY (triangle up, cross down). It cannot drive.");
+            telemetry.addLine("Gamepad 2: flywheel ONLY (square on/off, triangle up, cross down). It cannot drive.");
             telemetry.addData("Feeders", "plugged in at  %s", feederPorts);
             telemetry.addData("Camera", camera.status());
             telemetry.update();
@@ -189,6 +190,7 @@ public class TeleOp extends LinearOpMode {
         boolean intakeReversed = false;
         boolean feedersFlipped = false;  // true after L1: both feeders turn the other way
         double flywheelRpm = FLYWHEEL_START_RPM;
+        boolean flywheelOn = true;  // gamepad 2's square turns it off and on
         flywheel.setVelocity(flywheelRpm * FLYWHEEL_TICKS_PER_REV / 60.0);
 
         while (opModeIsActive()) {
@@ -201,9 +203,13 @@ public class TeleOp extends LinearOpMode {
             if (gamepad1.aWasPressed() | gamepad2.aWasPressed()) wantedRpm -= FLYWHEEL_STEP_RPM;
             wantedRpm = Math.round(wantedRpm / FLYWHEEL_STEP_RPM) * FLYWHEEL_STEP_RPM;
             wantedRpm = Math.max(FLYWHEEL_MIN_RPM, Math.min(FLYWHEEL_MAX_RPM, wantedRpm));
-            if (wantedRpm != flywheelRpm) {
+            // Square on gamepad 2 turns the flywheel off, and on again at the speed it had.
+            // The speed can still be changed while it is off; it is used when it comes back on.
+            boolean onOffPressed = gamepad2.squareWasPressed();
+            if (onOffPressed) flywheelOn = !flywheelOn;
+            if (wantedRpm != flywheelRpm || onOffPressed) {
                 flywheelRpm = wantedRpm;
-                flywheel.setVelocity(flywheelRpm * FLYWHEEL_TICKS_PER_REV / 60.0);
+                flywheel.setVelocity(flywheelOn ? flywheelRpm * FLYWHEEL_TICKS_PER_REV / 60.0 : 0.0);
             }
             double measuredRpm = flywheel.getVelocity() * 60.0 / FLYWHEEL_TICKS_PER_REV;
 
@@ -263,9 +269,9 @@ public class TeleOp extends LinearOpMode {
             telemetry.addData("Intake", intakeReversed ? "BACKWARD (L2 held)" : "forward  (hold L2 to reverse)");
             telemetry.addData("Feeders", "%s   power %+.1f   (%s)",
                     feedersFlipped ? "FLIPPED (L1 again = normal)" : "normal  (L1 flips)", feederPower, feederPorts);
-            telemetry.addData("Flywheel", "%.0f RPM wanted, %.0f now   [triangle up, cross down, %.0f-%.0f]",
-                    flywheelRpm, measuredRpm, FLYWHEEL_MIN_RPM, FLYWHEEL_MAX_RPM);
-            telemetry.addData("Gamepad 2", "flywheel speed only: triangle +%.0f, cross -%.0f",
+            telemetry.addData("Flywheel", "%s  %.0f RPM wanted, %.0f now   [triangle up, cross down, %.0f-%.0f]",
+                    flywheelOn ? "ON " : "OFF", flywheelRpm, measuredRpm, FLYWHEEL_MIN_RPM, FLYWHEEL_MAX_RPM);
+            telemetry.addData("Gamepad 2", "flywheel only: square on/off, triangle +%.0f, cross -%.0f",
                     FLYWHEEL_STEP_RPM, FLYWHEEL_STEP_RPM);
             telemetry.addData("Camera", camera.status());
             telemetry.update();

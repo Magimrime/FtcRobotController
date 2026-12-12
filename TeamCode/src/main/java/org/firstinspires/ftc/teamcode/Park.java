@@ -15,11 +15,17 @@ import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 
 /*
  * Park: the simplest AUTO. It replaced Auto2.
- * Jin, 2026-12-12: "all it does is move forward 10 inches (the auto is called park)".
+ * Jin, 2026-12-12: "all it does is move forward 10 inches (the auto is called park)", then: "by pressing
+ * buttons it can go forward further by 5 inch intervals. Also, another 2 buttons can add or subtract
+ * wait time in 2 second intervals. This wait time is directly at the beginning".
  *
- * WHAT IT DOES after START: waits WAIT_SECONDS (0 = goes at once), drives FORWARD_INCHES straight
- * forward (the intake end leads) and stops. Nothing else: no camera, no shooting, only the four drive
- * wheels move.
+ * WHAT IT DOES after START: first waits the picked wait time (right at the beginning, 0 = goes at once),
+ * then drives the picked distance straight forward (the intake end leads) and stops. Nothing else: no
+ * camera, no shooting, only the four drive wheels move.
+ *
+ * PICKING IN INIT (gamepad 1 or 2), shown big on the Driver Hub:
+ *   D-pad UP / DOWN       forward distance + / - 5 in. (starts at 10 in.)
+ *   D-pad RIGHT / LEFT    wait time + / - 2 s (starts at 0 s)
  *
  * PLACING IT: put it where it should start, with the intake pointing the way it should drive.
  *
@@ -32,9 +38,11 @@ public class Park extends LinearOpMode {
 
     // ================================================================ KNOBS (change these)
 
-    static final double FORWARD_INCHES = 10;  // how far it drives forward
-    static final double WAIT_SECONDS = 0;     // wait after START before moving, e.g. to let a partner go first
-    static final double DRIVE_POWER = 0.3;    // gentle: accuracy over speed, there is time
+    // Where the INIT picks start, how much one press changes them, and their limits.
+    static final double START_INCHES = 10, STEP_INCHES = 5, MAX_INCHES = 120;  // forward distance
+    static final double START_WAIT = 0, STEP_WAIT = 2, MAX_WAIT = 26;          // seconds, AUTO is 30 s
+    static final double DRIVE_POWER = 0.3;    // gentle: accuracy over speed
+    static final double ROUGH_SPEED = 12;     // inches a second at DRIVE_POWER (a guess), only for the INIT warning
 
     static final double MIN_POWER = 0.12, SLOW_INCHES = 4;            // eases off over the last few inches
     static final double HEADING_GAIN = 0.02, MAX_HEADING_FIX = 0.2;   // turn power per degree off, and its cap
@@ -56,15 +64,26 @@ public class Park extends LinearOpMode {
     String imuNote = "";
     String doing = "INIT";
     double driven;         // inches done so far, for the screen
+    double forwardInches = START_INCHES;  // picked in INIT with D-pad UP / DOWN
+    double waitSeconds = START_WAIT;      // picked in INIT with D-pad RIGHT / LEFT
+    boolean upWas, downWas, rightWas, leftWas;  // buttons last loop: one press = one step
 
     @Override
     public void runOpMode() {
         setUp();
         while (opModeInInit()) {
+            readPicks();
             checkImu();
-            telemetry.addLine("PARK: drives forward " + fmt(FORWARD_INCHES) + " in. (intake first) and stops");
+            telemetry.addLine("PARK: waits, then drives forward (intake first) and stops");
+            telemetry.addLine("");
+            telemetry.addLine(String.format(">> WAIT %s s, then FORWARD %s in. <<", fmt(waitSeconds), fmt(forwardInches)));
+            telemetry.addLine("");
+            telemetry.addLine("D-pad UP / DOWN:     forward +" + fmt(STEP_INCHES) + " / -" + fmt(STEP_INCHES) + " in.");
+            telemetry.addLine("D-pad RIGHT / LEFT:  wait +" + fmt(STEP_WAIT) + " / -" + fmt(STEP_WAIT) + " s");
             telemetry.addLine("Place it with the intake pointing the way it should go.");
-            telemetry.addData("Wait after START", "%.0f s", WAIT_SECONDS);
+            if (waitSeconds + 1 + forwardInches / ROUGH_SPEED > 29) {
+                telemetry.addLine("WARNING: wait + drive may not fit in the 30 s AUTO: it stops where it is at 30 s");
+            }
             telemetry.addData("IMU", imuNote);
             telemetry.addData("Wheels", "FL %d  FR %d  BL %d  BR %d ticks", wheels[0].getCurrentPosition(),
                     wheels[1].getCurrentPosition(), wheels[2].getCurrentPosition(), wheels[3].getCurrentPosition());
@@ -78,17 +97,41 @@ public class Park extends LinearOpMode {
             imu.resetYaw();  // heading 0 = the way it was placed
         }
         ElapsedTime clock = new ElapsedTime();
-        while (opModeIsActive() && clock.seconds() < WAIT_SECONDS) {
-            doing = String.format("waiting %.0f of %.0f s", clock.seconds(), WAIT_SECONDS);
+        while (opModeIsActive() && clock.seconds() < waitSeconds) {
+            doing = String.format("waiting %.0f of %s s", clock.seconds(), fmt(waitSeconds));
             show();
         }
 
-        if (driveForward(FORWARD_INCHES)) {
+        if (forwardInches <= 0) {
+            doing = "done: forward distance is 0, so it stays put";
+        } else if (driveForward(forwardInches)) {
             doing = String.format("PARKED: drove %.1f in.", driven);
         }
         while (opModeIsActive()) {  // keeps the screen up until AUTO ends
             show();
         }
+    }
+
+    /** INIT buttons: each press (not holding) moves a pick one step, within its limits. */
+    void readPicks() {
+        boolean up = gamepad1.dpad_up || gamepad2.dpad_up, down = gamepad1.dpad_down || gamepad2.dpad_down;
+        boolean right = gamepad1.dpad_right || gamepad2.dpad_right, left = gamepad1.dpad_left || gamepad2.dpad_left;
+        if (up && !upWas) {
+            forwardInches = Math.min(MAX_INCHES, forwardInches + STEP_INCHES);
+        }
+        if (down && !downWas) {
+            forwardInches = Math.max(0, forwardInches - STEP_INCHES);
+        }
+        if (right && !rightWas) {
+            waitSeconds = Math.min(MAX_WAIT, waitSeconds + STEP_WAIT);
+        }
+        if (left && !leftWas) {
+            waitSeconds = Math.max(0, waitSeconds - STEP_WAIT);
+        }
+        upWas = up;
+        downWas = down;
+        rightWas = right;
+        leftWas = left;
     }
 
     // ================================================================ DRIVING
@@ -227,7 +270,8 @@ public class Park extends LinearOpMode {
 
     void show() {
         telemetry.addData("Doing", doing);
-        telemetry.addData("Driven", "%.1f of %s in. forward", driven, fmt(FORWARD_INCHES));
+        telemetry.addData("Picked", "wait %s s, forward %s in.", fmt(waitSeconds), fmt(forwardInches));
+        telemetry.addData("Driven", "%.1f of %s in. forward", driven, fmt(forwardInches));
         telemetry.addData("Heading", imuOk ? String.format("%+.1f deg (IMU)", heading) : "IMU off: " + imuNote);
         telemetry.addData("Wheels", "FL %d  FR %d  BL %d  BR %d ticks moved", ticks[0], ticks[1], ticks[2], ticks[3]);
         telemetry.addData("Power", "FL %+.2f  FR %+.2f  BL %+.2f  BR %+.2f", power[0], power[1], power[2], power[3]);

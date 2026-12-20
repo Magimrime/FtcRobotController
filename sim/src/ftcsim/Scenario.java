@@ -159,13 +159,21 @@ public class Scenario implements Cloneable {
     public boolean pinpoint = true;             // "pinpoint" in the configuration (only Auto6 asks for it)
     public double costPinpointRead = 0.0025;    // s: one I2C bulk read of the Pinpoint (update())
     public double pinCalTime = 0.25;            // s the Pinpoint calibrates its IMU after resetPosAndIMU (status CALIBRATING)
-    public double podXOff = 0, podYOff = 0;     // mm, TRUE pod offsets (forward pod: left +; sideways pod: front +). Code: 0
+    // mm, TRUE pod offsets (forward pod: left +; sideways pod: front +). The robot's, as estimated from
+    // auto6-log-14's half turn and Jin's photo (2026-12-09); Auto6's X/Y_POD_OFFSET_MM say the same.
+    public double podXOff = 79, podYOff = -176;
     public double podScale = 1.0;               // TRUE inches per inch the Pinpoint reports (1.5 or 0.667 = wrong POD_KIND)
     public double podNoise = 0.002;             // fraction of each pod's travel, random
     public boolean podFlipX = false, podFlipY = false;  // a pod counts the wrong way (code's direction wrong)
+    // How the real robot's pods are mounted: true = that pod counts backward while the code says FORWARD.
+    // Measured by hand on 2026-12-09, with the two pod cables in the right ports (X port = forward pod):
+    // the X port's raw count goes up going FORWARD, the Y port's goes DOWN going left.
+    public boolean podMountBackX = false, podMountBackY = true;
     public boolean podDeadX = false, podDeadY = false;  // a pod not touching the floor: counts nothing
     public double pinImuDrift = 0.004;          // deg/s drift of the Pinpoint's own IMU
-    public double pinImuScale = 0.0005;         // fraction of turn it reads too much
+    // fraction of turn it reads too much. The robot's own Pinpoint, 2026-12-09 (auto6-log-14, 15): a half
+    // turn read 182.1 / 182.2 deg against the hub IMU's 178.6 / 179.7, about 2 % (was 0.0005 here, a guess).
+    public double pinImuScale = 0.02;
     public double pinFailAt = -1, pinFailLen = 1e9;  // match second the Pinpoint stops answering (status pinFailKind), for this long
     public String pinFailKind = "FAULT_BAD_READ";
     public double pinJumpAt = -1, pinJumpIn = 30;    // match second of ONE garbage reading this many inches off
@@ -174,7 +182,9 @@ public class Scenario implements Cloneable {
     public double bumpAt = -1, bumpX = 0, bumpY = 0, bumpH = 0;  // match second, "our side" inches / degrees
 
     // ---------------------------------------------------------------- scoring zones ("our side", GUESS until test T10)
-    public double lzX0 = 0, lzX1 = 24, lzY0 = 120, lzY1 = 144;
+    // Event Field Setup Guide (read 2026-12-08): the LOADING ZONE is against the alliance wall on tile A5
+    // (blue F2), 11 in. deep, the tile's width. Until then it was guessed as the whole corner tile A6.
+    public double lzX0 = 0, lzX1 = 11, lzY0 = 96, lzY1 = 120;
 
     // ================================================================ building scenarios
 

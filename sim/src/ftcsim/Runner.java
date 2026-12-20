@@ -105,7 +105,7 @@ public class Runner {
     private static final ThreadLocal<ThreadWorkspace> WORKSPACE = ThreadLocal.withInitial(ThreadWorkspace::new);
 
     public static Result run(Scenario s) {
-        if (!s.opmode.equals("Auto5") && !s.opmode.equals("Auto6")) return runOne(s, Runner.class.getClassLoader());
+        if (!s.opmode.equals("Auto5") && !s.opmode.equals("Auto6") && !s.opmode.equals("Auto7")) return runOne(s, Runner.class.getClassLoader());
         ThreadWorkspace ws = WORKSPACE.get();
         ws.dir.mkdirs();
         java.io.File[] old = ws.dir.listFiles();

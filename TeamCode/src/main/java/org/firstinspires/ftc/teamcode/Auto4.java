@@ -148,13 +148,14 @@ public class Auto4 extends LinearOpMode {
     static final double TIP_WAIT = 0.6;  // seconds after the last ball before the tip check looks (balls still falling)
 
     // ================================================================ THE CAMERA
-    // CAMERA_NAME, PIPE_TAGS, TAG_EXPOSURE, TAG_GAIN, CAMERA_BACK, CAMERA_PITCH and AIM_TRIM mean the same
+    // CAMERA_NAME, PIPE_TAGS, CAMERA_BACK, CAMERA_PITCH and AIM_TRIM mean the same
     // as in Auto3: when you measure or tune one, change it in both files.
     static final boolean CAMERA_DECIDES = true;  // false = the camera only reports, the robot follows the plan blind
     static final boolean CAMERA_TURNS = true;    // false = it never turns onto the tags before a shot
     static final String CAMERA_NAME = "limelight";
     static final int PIPE_TAGS = 1;
-    static final double TAG_EXPOSURE = 1500, TAG_GAIN = 30;
+    // The tag pipeline's brightness (exposure, gain) is stored on the camera and tuned with Camera
+    // Detection's TAG TUNER; this file no longer writes it (it wrote 1500 and 30, undoing any tuning).
     static final double CAMERA_BACK = 8.0;     // inches behind the robot's middle (guess: test T1)
     static final double CAMERA_HEIGHT = 8.0;   // inches above the floor (guess: test T1), as in the old Auto4
     static final double CAMERA_PITCH = 15.0;   // degrees tilted up (guess: test T1)
@@ -1239,8 +1240,7 @@ public class Auto4 extends LinearOpMode {
             telemetry.update();
             limelight.setPollRateHz(100);
             limelight.start();
-            String type = makePipeline(PIPE_TAGS, "pipe_fiducial", "{\"desc\":\"tags\",\"fiducial_size\":82.55,"
-                    + "\"exposure\":" + TAG_EXPOSURE + ",\"sensor_gain\":" + TAG_GAIN + "}");
+            String type = makePipeline(PIPE_TAGS, "pipe_fiducial", "{\"desc\":\"tags\",\"fiducial_size\":82.55}");
             if (!"pipe_fiducial".equals(type)) {
                 cameraSetup = "Limelight pipeline " + PIPE_TAGS + " is \"" + type + "\", NOT pipe_fiducial: no tags will be found";
             }

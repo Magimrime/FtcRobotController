@@ -9,12 +9,15 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 /*
- * Auto1: shoots the 4 pre-loaded balls, then drives back 15 inches, strafes right 15 inches and
- * drives forward 15 inches.
- * It waits 15 seconds after START (the flywheel speeds up to 3000 RPM meanwhile), then the
- * siphon turns 3 times forward, half a turn backward, and 2 times forward again.
+ * Auto1: waits 15 seconds after START, then shoots the 4 pre-loaded balls. It does not drive.
+ * The flywheel starts speeding up to 3000 RPM at START, so it is up to speed when the 15 seconds
+ * are over and the first shot goes right away.
+ * Shooting: the intake and feeders push the balls up while the siphon turns 3 times forward, half
+ * a turn backward, and 2 times forward again (about 11 seconds, so it ends about 26 s into AUTO).
  * The siphon servo can't count its turns, so each turn lasts SECONDS_PER_TURN: time one siphon
  * turn at SIPHON_POWER and put that number here.
+ * The flywheel motor is "flywheel" in biobuzz.xml and "turret" in the older configuration: either
+ * name works (same as TeleOp and Auto5). The feeders keep their old directions.
  */
 @Autonomous(name = "Auto1", group = "Robot", preselectTeleOp = "TeleOp")
 public class Auto1 extends LinearOpMode {
@@ -24,12 +27,15 @@ public class Auto1 extends LinearOpMode {
     private static final double SECONDS_PER_TURN = 2.0;  // measure on the robot
     private static final double SIPHON_POWER = 0.5;      // half speed: steadier shots
     private static final double TICKS_PER_REV = 28.0;    // flywheel motor, same as TeleOp
-    private static final double DRIVE_POWER = 0.5;
-    private static final double INCH_PER_TICK = Math.PI * 96 / 25.4 / 537.7;  // 96 mm wheels, 537.7 ticks/turn
 
     @Override
     public void runOpMode() {
-        DcMotorEx flywheel = hardwareMap.get(DcMotorEx.class, "turret");
+        String flywheelName = "flywheel";
+        DcMotorEx flywheel = hardwareMap.tryGet(DcMotorEx.class, flywheelName);
+        if (flywheel == null) {
+            flywheelName = "turret";
+            flywheel = hardwareMap.get(DcMotorEx.class, flywheelName);
+        }
         CRServo siphon = hardwareMap.get(CRServo.class, "servosiphon");
         DcMotor intake = hardwareMap.get(DcMotor.class, "mainmotorintake");
         CRServo leftFeeder = hardwareMap.get(CRServo.class, "leftfeeder");
@@ -39,6 +45,10 @@ public class Auto1 extends LinearOpMode {
         flywheel.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         flywheel.setVelocityPIDFCoefficients(40.0, 0.0, 0.0, 32767.0 / (6000.0 * TICKS_PER_REV / 60.0));
 
+        telemetry.addLine("Auto1: waits 15 s after START, then shoots 4. No driving.");
+        telemetry.addData("Flywheel motor", "\"%s\"", flywheelName);
+        telemetry.update();
+
         waitForStart();
         flywheel.setVelocity(RPM * TICKS_PER_REV / 60.0);  // speeds up during the wait
 
@@ -46,7 +56,7 @@ public class Auto1 extends LinearOpMode {
         ElapsedTime timer = new ElapsedTime();
         while (opModeIsActive() && timer.seconds() < WAIT_SECONDS) {
             telemetry.addData("Waiting", "%.1f s until shooting", WAIT_SECONDS - timer.seconds());
-            telemetry.addData("Flywheel", "%.0f RPM", rpm(flywheel));
+            telemetry.addData("Flywheel", "%.0f of %.0f RPM", rpm(flywheel), RPM);
             telemetry.update();
         }
 
@@ -60,59 +70,11 @@ public class Auto1 extends LinearOpMode {
         intake.setPower(0);
         leftFeeder.setPower(0);
         rightFeeder.setPower(0);
+        flywheel.setVelocity(0);
 
-        forward(-15);
-        strafe(15);
-        forward(15);
-        // Done. Everything stops when the OpMode ends.
-    }
-
-    /** Drives straight forward this many inches (negative = backward). */
-    private void forward(double inches) {
-        drive(Math.signum(inches), 0, inches);
-    }
-
-    /** Slides sideways this many inches without turning (positive = right, negative = left). */
-    private void strafe(double inches) {
-        drive(0, Math.signum(inches), inches);
-    }
-
-    /**
-     * Drives forward (forwardDir) or sideways (rightDir), each 1, -1 or 0, until the wheels have
-     * rolled this many inches, measured by the encoders. Averages all four wheels ignoring which
-     * way each counts, so the back right encoder counting backward doesn't matter.
-     */
-    private void drive(double forwardDir, double rightDir, double inches) {
-        DcMotor[] wheels = {hardwareMap.get(DcMotor.class, "topleft"), hardwareMap.get(DcMotor.class, "topright"),
-                hardwareMap.get(DcMotor.class, "bottomleft"), hardwareMap.get(DcMotor.class, "bottomright")};
-        wheels[0].setDirection(DcMotorSimple.Direction.REVERSE);  // same as TeleOp
-        wheels[2].setDirection(DcMotorSimple.Direction.REVERSE);
-        wheels[3].setDirection(DcMotorSimple.Direction.REVERSE);
-        int[] start = new int[4];
-        for (int i = 0; i < 4; i++) {
-            wheels[i].setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-            start[i] = wheels[i].getCurrentPosition();
-        }
-        ElapsedTime timer = new ElapsedTime();
-        while (opModeIsActive() && timer.seconds() < 3) {
-            double moved = 0;
-            for (int i = 0; i < 4; i++) {
-                moved += Math.abs(wheels[i].getCurrentPosition() - start[i]) / 4.0 * INCH_PER_TICK;
-            }
-            if (moved >= Math.abs(inches)) {
-                break;
-            }
-            // TeleOp's mecanum formula: FL and BR add the sideways part, FR and BL subtract it.
-            wheels[0].setPower((forwardDir + rightDir) * DRIVE_POWER);
-            wheels[1].setPower((forwardDir - rightDir) * DRIVE_POWER);
-            wheels[2].setPower((forwardDir - rightDir) * DRIVE_POWER);
-            wheels[3].setPower((forwardDir + rightDir) * DRIVE_POWER);
-            telemetry.addData("Driving", "%.1f of %.1f in", moved, Math.abs(inches));
-            telemetry.update();
-        }
-        for (DcMotor wheel : wheels) {
-            wheel.setPower(0);
-        }
+        telemetry.addLine("Done: 4 shots. Auto1 does not drive.");
+        telemetry.update();
+        // Everything stops when the OpMode ends.
     }
 
     /** Turns the siphon that many times: positive = forward (shooting), negative = backward. */

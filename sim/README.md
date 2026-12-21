@@ -35,7 +35,7 @@ One match. It prints the result and the timeline, and writes `sim\results\single
 .\sim\run-sim.ps1 run opmode=Auto3 path=red up=far
 ```
 
-Suites: `all` (default), `auto4`, `auto5`, `auto6`, `auto3`, `pinpoint` (Auto6), `stress`, `misses` (balls that don't go in, a HIVE that
+Suites: `all` (default), `auto4`, `auto5`, `auto6`, `auto8`, `auto3`, `pinpoint` (Auto6), `stress`, `misses` (balls that don't go in, a HIVE that
 doesn't tip), `quick`. `seeds=5` runs more random robots per
 setup. Any setting below can be added to `run` or `matrix` as `name=value` and then applies to
 every match (e.g. `matrix suite=auto4 strafeEff=0.8`).
@@ -66,6 +66,14 @@ POD_KIND) · `podNoise` · `podFlipX podFlipY` (that pod counts backward) · `po
 `pinImuDrift pinImuScale` · `pinCalTime` · `pinFailAt pinFailLen pinFailKind` (stops answering at that
 second, for that long; no length = for good) · `pinJumpAt pinJumpIn` (one reading off by that many
 inches) · `cam3d=0` (tags come without a 3D pose).
+
+## Auto8 (red, audience wall, no camera, under the HIVE to park)
+
+`run opmode=Auto8` (red, audience-wall start only; `presses=x` = the ROUND-the-HIVE route, `presses=a` =
+wheel encoders). `matrix suite=auto8` runs both routes and both position sources with every noise, plus one
+problem at a time (crooked start, HIVE moved, a block under the HIVE, a robot in the lane or the LOADING
+ZONE, Pinpoint faults). The simulator's HIVE is only its 4 frame legs: it can't show the HIVE's middle
+or a low CELL getting in the way under it.
 
 ## HIVE geometry (`hive=`)
 

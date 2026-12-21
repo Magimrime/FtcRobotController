@@ -82,6 +82,14 @@ or a low CELL getting in the way under it.
 first simulator's guess, 34 and 28 in., 17.5 degrees. Auto5's ONE_CELL_SPLIT = 19 only makes sense
 on the practice numbers.
 
+## Auto10 (Auto7 that shoots from the other wall after the GARDEN)
+
+`run opmode=Auto10` takes the same `alliance= start= up= pick=` as Auto6 / Auto7 (no camera: set `pick=` to the
+CELL really up, or it shoots at the one the driver picked; `presses=a` = wheel encoders). `matrix suite=auto10`
+runs every start case with the right pick, on the Pinpoint and on the wheel encoders, with every noise, then one
+problem at a time on a perfect robot (a HIVE that does not tip, a wrong pick, crooked starts, Pinpoint faults,
+pod offsets 20 mm off, a robot parked in our lane or the LOADING ZONE).
+
 ## What a match covers
 
 * **Driver Station**: INIT (the code's camera setup and INIT loop run), the driver's INIT buttons

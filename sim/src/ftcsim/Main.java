@@ -20,7 +20,7 @@ import java.util.concurrent.Future;
 /**
  * BIOBUZZ AUTO simulator.
  *   run    [key=value ...]               one match, detailed log + picture
- *   matrix [suite=all|auto4|auto5|auto6|auto3|pinpoint|stress|quick] [seeds=3] [threads=N] [key=value ...]
+ *   matrix [suite=all|auto4|auto5|auto6|auto10|auto3|pinpoint|stress|quick] [seeds=3] [threads=N] [key=value ...]
  * Results go to sim/results/.
  */
 public class Main {
@@ -465,6 +465,58 @@ public class Main {
                         }
                     }
                 }
+            }
+        }
+        if (name.equals("auto10") && hasOpMode("Auto10")) {
+            // Auto10 (Jin, 2026-12-12): Auto7 that goes on from the GARDEN to the OTHER wall to shoot, then parks.
+            // Every start case with the driver's SQUARE pick right (pick = the CELL really up), on the Pinpoint (its
+            // default) and on the wheel encoders (CROSS), every noise; then one problem at a time on a perfect robot.
+            String op10 = "Auto10";
+            for (String pos : new String[] {"pinpoint", "wheels"}) {
+                for (String alliance : new String[] {"red", "blue"}) {
+                    for (String start : new String[] {"near", "far"}) {
+                        for (String up : new String[] {"near", "far"}) {
+                            List<String[]> noises = new ArrayList<>();
+                            noises.add(new String[] {"none", "1"});
+                            for (String nz : new String[] {"typical", "harsh"}) {
+                                for (int seed = 1; seed <= seeds; seed++) noises.add(new String[] {nz, String.valueOf(seed)});
+                            }
+                            for (String[] nz : noises) {
+                                out.add(sc("opmode", op10, "alliance", alliance, "start", start, "up", up, "pick", up, "noise", nz[0], "seed", nz[1],
+                                        "blockers", FLOWERS, "presses", pos.equals("wheels") ? "a" : "",
+                                        "name", op10 + "-" + pos + "-" + alliance + "-" + start + "-up" + up + "-" + nz[0] + "-s" + nz[1]));
+                            }
+                        }
+                    }
+                }
+            }
+            String[][] cases = {
+                    {"hive-does-not-tip", "noTip", "1"},
+                    {"needs-5-balls-to-tip", "tipBalls", "5"},
+                    {"square-not-pressed-far-cell-up", "up", "far", "pick", "camera"},
+                    {"start-3in-toward-the-midline", "startErrX", "3"},
+                    {"start-4deg-crooked", "startErrH", "4"},
+                    {"start-minus-4deg-crooked", "startErrH", "-4"},
+                    {"hive-3in-toward-our-wall", "hiveOffX", "-3"},
+                    {"hive-3in-toward-the-far-wall", "hiveOffY", "3"},
+                    {"strafe-eff-0.84", "strafeEff", "0.84"},
+                    {"wheel-slip", "kSlip", "0.4", "aMaxF", "170", "aMaxS", "120", "alphaMax", "14"},
+                    {"imu-drift-0.1deg-per-s", "imuBias", "0.1"},
+                    {"low-battery", "batteryV0", "11.4", "batteryR", "0.1"},
+                    {"slow-siphon-2s-per-turn", "siphonSecPerTurn", "2.0"},
+                    {"no-pinpoint", "pinpoint", "false"},
+                    {"pod-y-backward", "podFlipY", "true"},
+                    {"pinpoint-out-12s-to-14s", "pinFailAt", "12", "pinFailLen", "2"},
+                    {"pinpoint-dies-at-12s", "pinFailAt", "12"},
+                    {"pinpoint-one-bad-reading", "pinJumpAt", "13"},
+                    {"pod-offsets-off-by-20mm", "podXOff", "99", "podYOff", "-156"},
+                    {"robot-parked-in-the-lane-along-our-wall", "blockers", FLOWERS + ";27,66,9"},
+                    {"robot-in-the-loading-zone", "blockers", FLOWERS + ";10,104,8"},
+            };
+            for (String[] c : cases) {
+                Map<String, String> m = sc("opmode", op10, "noise", "none", "seed", "1", "pick", "near", "blockers", FLOWERS, "name", op10 + "-" + c[0]);
+                for (int i = 1; i + 1 < c.length; i += 2) m.put(c[i], c[i + 1]);
+                out.add(m);
             }
         }
         if (out.isEmpty()) throw new IllegalArgumentException("unknown suite " + name);

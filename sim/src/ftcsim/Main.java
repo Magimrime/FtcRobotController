@@ -411,6 +411,50 @@ public class Main {
             }
         }
         }  // for each OpMode
+        if (name.equals("auto8") && hasOpMode("Auto8")) {
+            // Auto8 (Jin, 2026-12-12): red, audience wall only: shoot 4, wait 10 s, under the HIVE, left into the LOADING ZONE.
+            // Pinpoint (its default), wheel encoders (CROSS) and the round-the-HIVE route (SQUARE), every noise; then one
+            // problem at a time on a perfect robot.
+            String op8 = "Auto8";
+            for (String pos : new String[] {"pinpoint", "wheels", "round"}) {
+                List<String[]> noises = new ArrayList<>();
+                noises.add(new String[] {"none", "1"});
+                for (String nz : new String[] {"typical", "harsh"}) {
+                    for (int seed = 1; seed <= seeds; seed++) noises.add(new String[] {nz, String.valueOf(seed)});
+                }
+                for (String[] nz : noises) {
+                    out.add(sc("opmode", op8, "noise", nz[0], "seed", nz[1], "blockers", FLOWERS, "presses", pos.equals("wheels") ? "a" : pos.equals("round") ? "x" : "",
+                            "name", op8 + "-" + pos + "-" + nz[0] + "-s" + nz[1]));
+                }
+            }
+            String[][] cases = {
+                    {"hive-does-not-tip", "noTip", "1"},
+                    {"start-3in-toward-the-midline", "startErrX", "3"},
+                    {"start-3in-toward-our-wall", "startErrX", "-3"},
+                    {"start-4deg-crooked", "startErrH", "4"},
+                    {"start-minus-4deg-crooked", "startErrH", "-4"},
+                    {"hive-3in-toward-our-wall", "hiveOffX", "-3"},
+                    {"hive-3in-toward-the-midline", "hiveOffX", "3"},
+                    {"hive-3in-toward-the-far-wall", "hiveOffY", "3"},
+                    {"strafe-eff-0.84", "strafeEff", "0.84"},
+                    {"wheel-slip", "kSlip", "0.4", "aMaxF", "170", "aMaxS", "120", "alphaMax", "14"},
+                    {"imu-drift-0.1deg-per-s", "imuBias", "0.1"},
+                    {"low-battery", "batteryV0", "11.4", "batteryR", "0.1"},
+                    {"no-pinpoint", "pinpoint", "false"},
+                    {"pod-y-backward", "podFlipY", "true"},
+                    {"pinpoint-dies-at-15s", "pinFailAt", "15"},
+                    // something in the way under the HIVE (a CELL hanging low, a robot): it backs out and goes round
+                    {"blocked-under-the-hive", "blockers", FLOWERS + ";60,72,5"},
+                    {"robot-parks-under-the-hive-at-10s", "movers", "60,40,60,60,8,10,8"},
+                    {"robot-parked-in-the-lane-past-the-hive", "blockers", FLOWERS + ";34,114,9"},
+                    {"robot-in-the-loading-zone", "blockers", FLOWERS + ";10,104,8"},
+            };
+            for (String[] c : cases) {
+                Map<String, String> m = sc("opmode", op8, "noise", "none", "seed", "1", "blockers", FLOWERS, "name", op8 + "-" + c[0]);
+                for (int i = 1; i + 1 < c.length; i += 2) m.put(c[i], c[i + 1]);
+                out.add(m);
+            }
+        }
         if ((all && hasOpMode("Auto3")) || name.equals("auto3")) {
             for (String alliance : new String[] {"red", "blue"}) {
                 for (String up : new String[] {"near", "far"}) {
